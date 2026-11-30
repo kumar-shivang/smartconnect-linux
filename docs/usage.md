@@ -319,7 +319,7 @@ Start it with:
 The phone may ask for permission to share its screen. The window is titled
 "Phone — Smart Connect".
 
-Input in the mirror window:
+Input in the mirror window (also listed in the GTK app under the device menu → *Help & shortcuts*):
 
 | On the PC | On the phone |
 |---|---|

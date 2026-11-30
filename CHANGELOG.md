@@ -10,6 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Added
 
+- **Help & shortcuts** in the GTK app's device menu: the keys of phone windows (Esc, Ctrl+Alt+B/H/R/S, …) and tips for sending and receiving files, Share Hub and Recent on your phone.
 - Image files copied in a file manager are pasted on the phone like copied images. Other files can't use the clipboard (the phone doesn't fetch them).
 - **Recent on your phone** on the Apps page: the phone's Recents, to continue an app in its own window on the PC.
 - Files dropped on a mirror or app window are sent to the phone (not yet tried by hand).

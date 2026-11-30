@@ -5,6 +5,7 @@ mod daemon;
 mod crosscontrol;
 mod display;
 mod messages;
+mod help;
 mod send;
 mod sharehub;
 mod files;

@@ -122,6 +122,7 @@ struct DeviceMenu {
     check: gtk::Image,
     pair: gtk::Button,
     prefs: gtk::Button,
+    help: gtk::Button,
     /// Connect / Disconnect, or "Start service" while the daemon is down.
     connect: gtk::Button,
 }
@@ -319,6 +320,7 @@ impl DeviceMenu {
 
         let pair = menu_item("Pair new phone…");
         let prefs = menu_item("Preferences");
+        let help = menu_item("Help & shortcuts");
         let connect = menu_item("Disconnect");
 
         let pop_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
@@ -326,11 +328,12 @@ impl DeviceMenu {
         pop_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         pop_box.append(&pair);
         pop_box.append(&prefs);
+        pop_box.append(&help);
         pop_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         pop_box.append(&connect);
         let popover = gtk::Popover::builder().child(&pop_box).width_request(240).build();
         let button = gtk::MenuButton::builder().child(&content).popover(&popover).build();
-        Self { button, popover, dot, label, menu_name, menu_sub, check, pair, prefs, connect }
+        Self { button, popover, dot, label, menu_name, menu_sub, check, pair, prefs, help, connect }
     }
 }
 
@@ -789,6 +792,13 @@ impl Ui {
             if let Some(ui) = weak.upgrade() {
                 ui.device.popover.popdown();
                 ui.open_preferences();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.device.help.connect_clicked(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.device.popover.popdown();
+                crate::help::open(&ui.window);
             }
         });
         // Pair dialog's "New code" asks for a fresh QR.
