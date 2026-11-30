@@ -25,6 +25,7 @@
 //!   smartconnect-mirror --sessions       list the host's open sessions
 
 mod actions;
+mod dnd;
 mod ice;
 mod icons;
 mod keys;
@@ -836,6 +837,8 @@ impl Session {
                 let win = gl_window_handle(&sink);
                 if win != 0 {
                     x.set_title(win, &title, true);
+                    // Files dropped on the window go to the phone.
+                    dnd::start(win, self.sid, socket_path());
                     *xw = Some((win, title));
                 }
             }
