@@ -5,6 +5,7 @@ mod daemon;
 mod crosscontrol;
 mod display;
 mod messages;
+mod send;
 mod files;
 mod icons;
 mod lastdevice;

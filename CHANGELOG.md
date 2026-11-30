@@ -10,6 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Added
 
+- **Send to phone:** send files to the phone from the GTK app (drop files on the window, or *Files → Choose files…*), from GNOME Files (*Scripts → Send to phone*), Dolphin's right-click menu, any file manager's *Open With*, or `smartconnectd send FILE…`. The Files page also opens the folder received files go to.
+- `smartconnect-files get --phone-path … --out FILE` copies one file from the phone.
 - Files the phone sends with Smart Connect's **Send files** are received automatically into `SmartConnect/` in the Downloads folder, with a desktop notification. Before, the phone's transfer stayed at 0 %.
 - The daemon keeps the PC's address on the phone's USB cable fixed: it creates the NetworkManager profile `smartconnect-phone-usb` (fixed MAC, never the default route) when it starts (NetworkManager then uses it on every plug-in) and moves an already-connected phone link onto it. `--no-cable-profile` turns this off.
 - Connection by USB cable: the phone's cable mode now connects. The daemon advertises `_readyfor._tcp` (what the phone looks for on the USB tethering link) and answers the phone on `/readyfor/rdp` with an invite carrying the cable address. Invites also list addresses on a phone's USB tethering link under `usb`. Verified on a motorola edge 70 max.
