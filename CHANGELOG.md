@@ -17,6 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Fixed
 
+- Mirror and app windows: the Super key is sent to the phone as a tap (holding it made every later key a Super shortcut on the phone), and modifier keys still held when the window loses focus (Alt+Tab, the overview) are released on the phone.
 - Cable mode no longer hangs on "Connecting" when the daemon's `_readyfor._tcp` registration gets stuck: the daemon publishes it afresh each time a phone's USB tethering link comes up.
 - The phone's address on a USB cable is no longer remembered as its Wi-Fi endpoint; the daemon kept dialing it there, where the phone doesn't listen.
 - Clipboard Linux → phone on GNOME: GNOME has no data-control protocol, so `wl-paste --watch` refused to run and copies on the PC never reached the phone. The daemon now follows the clipboard through Xwayland (XFixes) there; password-manager copies are still skipped.

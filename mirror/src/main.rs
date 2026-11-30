@@ -199,6 +199,8 @@ struct Session {
     flip: Mutex<Option<gst::Element>>,
     /// The video window's X11 id once known, and the title last written to it.
     xwin: Mutex<Option<(u32, String)>>,
+    /// The video window found by its title (sinks that don't expose a handle), once known.
+    found_win: Mutex<Option<u32>>,
 }
 
 /// What a new session is: the phone's ids for it plus how we show it.
@@ -234,6 +236,7 @@ impl Session {
             sink: Mutex::new(None),
             flip: Mutex::new(None),
             xwin: Mutex::new(None),
+            found_win: Mutex::new(None),
         });
         {
             let w = Arc::downgrade(&s);
@@ -536,6 +539,17 @@ impl Session {
 
     fn on_key(&self, d: i64, key: &str, down: bool) {
         let sc = scancode(key);
+        // The Super (Windows) key is sent as a tap, never held: the desktop takes keyboard focus
+        // when it goes down, so the release never arrives and every later key would reach the
+        // phone as Super+key, which opens apps (OBSERVED in mobile desktop).
+        if let Some((code, flags @ E0)) = sc.filter(|c| matches!(c, (0x5B | 0x5C, E0))) {
+            if down {
+                for down in [true, false] {
+                    self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": down, "metaState": 0 }));
+                }
+            }
+            return;
+        }
         let (ctrl, alt, shift) = {
             let mut st = self.st.lock().unwrap();
             if let Some(code) = sc.filter(|c| is_modifier(*c)) {
@@ -579,6 +593,32 @@ impl Session {
                 3,
                 json!({ "displayId": d, "flags": FLAG_NATIVE, "key": keycode, "down": down, "metaState": 0 }),
             );
+        }
+    }
+
+    /// Releases the modifier keys held on the phone: the window lost keyboard focus (Alt+Tab, the
+    /// overview), so their key-ups will never arrive and the phone would see Alt or Ctrl held
+    /// for every later key.
+    fn release_held_keys(&self) {
+        let (d, held) = {
+            let mut st = self.st.lock().unwrap();
+            (st.display_id, std::mem::take(&mut st.held_mods))
+        };
+        let Some(d) = d.filter(|_| !held.is_empty()) else { return };
+        println!("[{}] window lost focus: releasing {} held key(s)", self.sid, held.len());
+        for (code, flags) in held {
+            self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": false, "metaState": 0 }));
+        }
+    }
+
+    /// While a modifier is held, checks that the window still has keyboard focus.
+    fn sync_key_focus(&self, x: &X11) {
+        if self.st.lock().unwrap().held_mods.is_empty() {
+            return;
+        }
+        let Some(win) = self.window_id(x) else { return };
+        if x.has_focus(win) == Some(false) {
+            self.release_held_keys();
         }
     }
 
@@ -697,6 +737,32 @@ impl X11 {
         let _ = self.conn.flush();
     }
 
+    /// Whether keyboard focus is on `win` (or a window inside or around it); None when unknown.
+    fn has_focus(&self, win: u32) -> Option<bool> {
+        use x11rb::protocol::xproto::ConnectionExt as _;
+        let focus = self.conn.get_input_focus().ok()?.reply().ok()?.focus;
+        match focus {
+            0 => Some(false), // None: nobody in XWayland has it (a Wayland window, the overview)
+            1 => None,        // PointerRoot: follows the pointer, can't tell
+            f => Some(self.within(win, f) || self.within(f, win)),
+        }
+    }
+
+    /// Whether `win` is `outer` or sits inside it.
+    fn within(&self, outer: u32, mut win: u32) -> bool {
+        use x11rb::protocol::xproto::ConnectionExt as _;
+        for _ in 0..8 {
+            if win == outer {
+                return true;
+            }
+            match self.conn.query_tree(win).ok().and_then(|c| c.reply().ok()) {
+                Some(t) if t.parent != 0 => win = t.parent,
+                _ => return false,
+            }
+        }
+        false
+    }
+
     /// The window's client-area size in pixels.
     fn window_size(&self, win: u32) -> Option<(u32, u32)> {
         use x11rb::protocol::xproto::ConnectionExt as _;
@@ -719,6 +785,20 @@ fn gl_window_handle(sink: &gst::Element) -> u32 {
 }
 
 impl Session {
+    /// The video window's X11 id: the GL window's handle, else the window found by title (cached).
+    fn window_id(&self, x: &X11) -> Option<u32> {
+        if let Some((win, _)) = self.xwin.lock().unwrap().as_ref() {
+            return Some(*win);
+        }
+        if let Some(win) = *self.found_win.lock().unwrap() {
+            return Some(win);
+        }
+        self.sink.lock().unwrap().as_ref()?;
+        let win = x.find_window(&self.title.lock().unwrap())?;
+        *self.found_win.lock().unwrap() = Some(win);
+        Some(win)
+    }
+
     /// Gives the window the shape of the turned picture: a phone turned to landscape gets a
     /// landscape window, with the long and short sides swapped.
     fn sync_window_shape(&self, x: &X11) {
@@ -730,8 +810,7 @@ impl Session {
         if want == turned || self.sink.lock().unwrap().is_none() {
             return;
         }
-        let known = self.xwin.lock().unwrap().as_ref().map(|(w, _)| *w);
-        let win = known.or_else(|| x.find_window(&self.title.lock().unwrap()));
+        let win = self.window_id(x);
         let Some((win, (w, h))) = win.and_then(|win| Some((win, x.window_size(win)?))) else { return };
         // Some sinks (xvimagesink) reshape their own window when the picture's shape changes;
         // only a window still the wrong way round gets swapped. A stream is portrait unless turned.
@@ -1249,6 +1328,7 @@ impl Host {
             for s in self.sessions.values() {
                 s.sync_x11_title(x);
                 s.sync_window_shape(x);
+                s.sync_key_focus(x);
             }
             if self.resize && now.duration_since(self.last_resize_poll) >= RESIZE_POLL {
                 self.last_resize_poll = now;
