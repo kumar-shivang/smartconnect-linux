@@ -20,6 +20,7 @@ use crate::files::FilesPage;
 use crate::lastdevice::{self, LastDevice};
 use crate::lifecycle::{self, Daemon};
 use crate::messages::MessagesPage;
+use crate::sharehub::ShareHubPage;
 use crate::mirror::{Exit, Mirror};
 use crate::tray;
 
@@ -57,6 +58,7 @@ pub struct Ui {
     cross: Rc<CrossControlPage>,
     files: Rc<FilesPage>,
     messages: Rc<MessagesPage>,
+    hub: Rc<ShareHubPage>,
     /// The system-tray item, when the desktop has a StatusNotifierHost.
     tray: RefCell<Option<tray::Tray>>,
     /// Tracks how the daemon is running, so Quit stops the right thing.
@@ -583,10 +585,12 @@ impl Ui {
         let display_w = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&display_clamp).build();
         let (files, files_w) = FilesPage::build(&toasts);
         let (messages, messages_w) = MessagesPage::build();
+        let (hub, hub_w) = ShareHubPage::build(&toasts);
         views.add_titled_with_icon(&phone_w, Some("phone"), "Phone", "phone-symbolic");
         views.add_titled_with_icon(&apps_w, Some("apps"), "Apps", "view-app-grid-symbolic");
         views.add_titled_with_icon(&display_w, Some("display"), "Display", "video-display-symbolic");
         views.add_titled_with_icon(&files_w, Some("files"), "Files", "folder-symbolic");
+        views.add_titled_with_icon(&hub_w, Some("hub"), "Share Hub", "emblem-shared-symbolic");
         views.add_titled_with_icon(&messages_w, Some("messages"), "Messages", "mail-message-new-symbolic");
         let notif_page = views.add_titled_with_icon(&notifs_w, Some("notifications"), "Notifications", "preferences-system-notifications-symbolic");
 
@@ -654,6 +658,7 @@ impl Ui {
             cross,
             files,
             messages,
+            hub,
             tray: RefCell::default(),
             daemon_ctl: RefCell::default(),
             state: RefCell::new(State { last: lastdevice::load(), ..State::default() }),
@@ -672,6 +677,7 @@ impl Ui {
                 Some("apps") => ui.apps.shown(),
                 Some("display") => ui.cross.refresh(),
                 Some("messages") => ui.messages.refresh(),
+                Some("hub") => ui.hub.refresh(),
                 Some("notifications") => ui.load_muted(),
                 _ => {}
             }

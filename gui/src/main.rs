@@ -6,6 +6,7 @@ mod crosscontrol;
 mod display;
 mod messages;
 mod send;
+mod sharehub;
 mod files;
 mod icons;
 mod lastdevice;
