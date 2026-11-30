@@ -126,7 +126,7 @@ Noctalia Shell on Arch Linux. Other phones, app versions and desktops may behave
 | Feature | Status | Notes |
 |---|---|---|
 | Phone screen mirroring with mouse input | ✅ | |
-| Keyboard, phone keys and scrolling in the mirror window | 🟡 | Esc = Back, Ctrl+Alt+H = Home, Ctrl+Alt+R = Recents. |
+| Keyboard, phone keys and scrolling in the mirror window | 🟡 | Esc = Back, Ctrl+Alt+H = Home, Ctrl+Alt+R = Recents, Ctrl+Alt+S = the phone's Super key. |
 | App streaming started from the PC | ✅ | Each phone app in its own Linux window (`smartconnect-mirror --app`). |
 | App streaming from the phone's tile and the GTK app's *Apps* page | 🟡 | |
 | Continue a phone app on the PC (*Recent on your phone*) | 🟡 | The Apps page lists the phone's Recents (sent on every connection); a click opens that app in its own window. The phone's Recents screen has no hand-off button of its own. |
