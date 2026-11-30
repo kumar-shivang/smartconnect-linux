@@ -105,7 +105,9 @@ sequenceDiagram
 
 ## Image and file clips
 
-**Status in this project: not implemented** (text only). This section documents the control half,
+**Status in this project:** images both ways; PC file-manager copies are announced as a file list,
+but the phone fetches (PULLs) only image clips: a file list naming a `.md` file was never pulled,
+while image clips were pulled within ~20 ms (OBSERVED on a device, Smart Connect 09.0.4). This section documents the control half,
 reconstructed from static evidence (OBSERVED unless tagged). The *bytes* do not travel on service 9
 — they move over **fex** ([file-exchange.md](file-exchange.md#3-fex--fileex-service-2)). This
 project now has a fex client (it downloads the app icons, service 17), but it is not wired to

@@ -10,6 +10,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Added
 
+- Image files copied in a file manager are pasted on the phone like copied images. Other files can't use the clipboard (the phone doesn't fetch them).
+- **Recent on your phone** on the Apps page: the phone's Recents, to continue an app in its own window on the PC.
+- Files dropped on a mirror or app window are sent to the phone (not yet tried by hand).
 - **Writing to the phone:** the phone mount (`smartconnect-files mount`, the GTK app's Files page) is writable: copy, overwrite, rename, delete, make and remove folders. `--read-only` keeps the old behaviour. `smartconnect-files put --local FILE --phone-path …` copies one file to the phone.
 - **Share Hub:** a GTK tab that mirrors the phone's Share hub. Files the phone adds are listed with thumbnails and saved to `Downloads/SmartConnect` on request; files added on the PC (button or drop) appear in the phone's hub. Control commands `hub_list`, `hub_add`, `hub_remove`, `hub_save`.
 - **Send to phone:** send files to the phone from the GTK app (drop files on the window, or *Files → Choose files…*), from GNOME Files (*Scripts → Send to phone*), Dolphin's right-click menu, any file manager's *Open With*, or `smartconnectd send FILE…`. The Files page also opens the folder received files go to.

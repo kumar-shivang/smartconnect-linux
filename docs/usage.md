@@ -216,15 +216,18 @@ wallpaper is saved to `$XDG_RUNTIME_DIR/smartconnectd/phone-wallpaper.jpg` (or `
 
 ## Clipboard
 
-Status: ✅ text both ways · ❌ images and files
+Status: ✅ text both ways · 🟡 images both ways · ❌ other files
 
 - Copy text on the phone and it is placed on the Linux clipboard (`wl-copy`).
 - Copy text on Linux and it is sent to the phone (`wl-paste --watch`; on GNOME, which lacks the
   data-control protocol, through Xwayland).
 - Copies that a password manager marks as sensitive are never sent to the phone.
 - Text longer than 100,000 characters is cut to that length.
-- When you copy files or screenshots on the phone, the daemon logs them as unsupported and ignores
-  them.
+- Images: an image copied on either side is pasted on the other. On the PC that includes image
+  files copied in a file manager (`text/uri-list`); they are offered to the phone like copied image
+  data.
+- Other files can't go through the clipboard: the PC announces them, but the phone never fetches
+  them (OBSERVED on a motorola edge 70 max). Use **Send to phone** or **Share Hub** for those.
 
 This needs `WAYLAND_DISPLAY` in the daemon's environment, and either a compositor with the
 data-control protocol or (GNOME) Xwayland with `DISPLAY` set (see [Troubleshooting](troubleshooting.md#clipboard-doesnt-sync)).
@@ -395,6 +398,18 @@ a host started as `smartconnect-mirror --host --resize`), resizing an app window
 resize that app's virtual display to match, once the new size has held for a moment. It is off by
 default because tiling compositors resize every new window right away, so each app would ask the
 phone for a new size as soon as it opens. The whole-screen mirror is never resized.
+
+### Continuing a phone app on the PC
+
+The GTK app's **Apps** page shows **Recent on your phone**: the phone's Recents, newest first,
+as the phone reports them on every connection (service 17 `cmd 10`, saved by the daemon to
+`~/.cache/smartconnect/phone-recents.json`). Clicking one opens that app in its own window here,
+like any app from the grid. The phone's own Recents screen has no hand-off button for a PC.
+
+### Dropping files on a window
+
+Dropping files from a file manager onto a mirror or app window sends them to the phone, the same as
+**Send to phone**. Not yet tried by hand.
 
 ## Screen share and Mobile desktop tiles
 

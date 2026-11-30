@@ -257,7 +257,7 @@ user) (OBSERVED on a device; fields from the phone app):
 | 4 | PC → phone | Apps the PC refuses to stream | `{"ver": "1", "cmd": 4, "blacklist": [pkg, …], "blackCmpList": [{…}]}` | OBSERVED (code) |
 | 5 | PC → phone | Ask for running apps | `{"ver": "1", "cmd": 5}`; the phone answers `cmd 6` | OBSERVED (code) |
 | 6 | phone → PC | Running apps | `{runningAppInfos: [{pkg, userId, displayId, isVisible, isFocused}]}` | OBSERVED (code) |
-| 10 | phone → PC | Recent apps | `{recentApps: [ {…app…} ]}`, sent right after the PC reports the icon transfer complete | OBSERVED on a device |
+| 10 | phone → PC | Recent apps | `{recentApps: [ {…app…} ]}`, newest first (the phone's Recents), sent right after the PC reports the icon transfer complete. The daemon saves it for the GTK app's *Recent on your phone* | OBSERVED on a device |
 
 - `iconName` is `<pkg>_<cmp>.png`, prefixed with `<userId>_` for other users (OBSERVED; a second
   user such as a cloned-app profile shows up in `apps` with its own `userId`, e.g. `10_…`).

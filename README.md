@@ -118,7 +118,7 @@ Noctalia Shell on Arch Linux. Other phones, app versions and desktops may behave
 | Notification dedupe, coalescing and themed icons | 🟡 | |
 | Per-app notification mute | 🟡 | A mute toggle on each notification and a *Muted apps* list, in the GTK app and the Noctalia plugin. |
 | Clipboard text, both ways | ✅ | Password-manager copies are never sent to the phone. |
-| Clipboard images and files | ❌ | Protocol reconstructed ([file-exchange.md](docs/protocol/file-exchange.md), [clipboard.md](docs/protocol/clipboard.md)). The daemon recognises an incoming image/file clip; the fex client it needs exists but is not wired to clipboard clips yet. |
+| Clipboard images and files | 🟡 | Images both ways (copied image data, and on the PC image files copied in a file manager). Files that aren't images can't go through the clipboard: the phone never fetches them (OBSERVED); use Send files or Share Hub. |
 | SMS (read threads, send, mark read) | 🟡 | GTK **Messages** page lists in-memory threads, opens conversations, sends SMS, and marks received messages read. Needs enabling on phone; not yet verified on a real device. |
 
 **Mirroring and app streaming**
@@ -129,6 +129,8 @@ Noctalia Shell on Arch Linux. Other phones, app versions and desktops may behave
 | Keyboard, phone keys and scrolling in the mirror window | 🟡 | Esc = Back, Ctrl+Alt+H = Home, Ctrl+Alt+R = Recents. |
 | App streaming started from the PC | ✅ | Each phone app in its own Linux window (`smartconnect-mirror --app`). |
 | App streaming from the phone's tile and the GTK app's *Apps* page | 🟡 | |
+| Continue a phone app on the PC (*Recent on your phone*) | 🟡 | The Apps page lists the phone's Recents (sent on every connection); a click opens that app in its own window. The phone's Recents screen has no hand-off button of its own. |
+| Drop files on a mirror or app window | 🟡 | Sends them to the phone (Send files). Built through an XDND proxy window; not yet tried by hand. |
 | Real app icons for the *Apps* page | ✅ | Downloaded from the phone on every connection into `~/.cache/smartconnect-linux/app-icons/`. `smartconnect-fex fetch-app-icons` does it by hand. |
 | Rotation of app and virtual-phone windows | 🟡 | The window turns with the app when it goes landscape, picture and input included. Verified on one phone (`SMARTCONNECT_MIRROR_ROTATION=off\|invert`). |
 | App window resize | 🟡 | Opt-in (`SMARTCONNECT_MIRROR_RESIZE=1`): the phone resizes the app's virtual display to the window. |
