@@ -60,7 +60,20 @@ pub struct LocalClip {
     pub id: i64,
     pub text: String,
     pub image: Option<Arc<ClipImage>>,
+    /// Files copied in a file manager (`text/uri-list`), offered to the phone like an image.
+    pub files: Option<Arc<Vec<ClipFile>>>,
 }
+
+/// One file of a file copy made on Linux.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipFile {
+    pub name: String,
+    pub path: std::path::PathBuf,
+    pub size: u64,
+}
+
+/// Largest total of copied files we offer the phone (the transfer zips them in memory).
+const MAX_FILES_BYTES: u64 = 256 * 1024 * 1024;
 
 /// An image copied on Linux, as offered to the phone.
 #[derive(Debug)]
@@ -76,6 +89,8 @@ pub struct ClipImage {
 enum Seen {
     Text(String),
     Image { mime: String, data: Vec<u8> },
+    /// A file-manager copy: the files' paths, from `text/uri-list`.
+    Files(Vec<std::path::PathBuf>),
 }
 
 /// Image types we pick up from the Linux clipboard, best first (all are images the phone accepts).
@@ -157,13 +172,18 @@ impl Session {
     /// image goes out as a one-file list with an empty `path` and `storage`: the phone then PULLs
     /// it (over fex) instead of trying to mount the path over Share Hub.
     pub fn outgoing(&self, clip: &LocalClip) -> Option<Value> {
-        self.negotiated.then(|| match &clip.image {
-            Some(img) => json!({ "msgId": CLIP_UPDATE_NOTIFY, "data": {
+        self.negotiated.then(|| match (&clip.image, &clip.files) {
+            (Some(img), _) => json!({ "msgId": CLIP_UPDATE_NOTIFY, "data": {
                 "clipId": clip.id,
                 "filelist": [ { "attr": 128, "name": img.name, "path": "", "size": img.data.len() } ],
                 "storage": "",
             } }),
-            None => {
+            (None, Some(files)) => json!({ "msgId": CLIP_UPDATE_NOTIFY, "data": {
+                "clipId": clip.id,
+                "filelist": files.iter().map(|f| json!({ "attr": 128, "name": f.name, "path": "", "size": f.size })).collect::<Vec<_>>(),
+                "storage": "",
+            } }),
+            (None, None) => {
                 let text: String = clip.text.chars().take(MAX_TEXT_CHARS).collect();
                 json!({ "msgId": CLIP_UPDATE_NOTIFY, "data": { "clipId": clip.id, "text": text } })
             }
@@ -182,6 +202,10 @@ pub struct LocalClipboard {
     last_image: Mutex<Option<[u8; 32]>>,
     /// The image copied on Linux most recently, by `clipId`, until the phone pulls it.
     current_image: Mutex<Option<(i64, Arc<ClipImage>)>>,
+    /// The files copied on Linux most recently, by `clipId`, until the phone pulls them.
+    current_files: Mutex<Option<(i64, Arc<Vec<ClipFile>>)>>,
+    /// The last file copy sent, so the same selection seen again isn't re-sent.
+    last_files: Mutex<Option<Vec<ClipFile>>>,
     /// Our fex offers (served on the daemon's port by `crate::fex_host`).
     fex: smartconnect_fex::server::Registry,
     /// Where the phone fetches our offers: the daemon's TLS port and its certificate's fingerprint
@@ -200,6 +224,8 @@ impl LocalClipboard {
             last_synced: Mutex::new(None),
             last_image: Mutex::new(None),
             current_image: Mutex::new(None),
+            current_files: Mutex::new(None),
+            last_files: Mutex::new(None),
             fex: smartconnect_fex::server::Registry::default(),
             fex_endpoint: OnceLock::new(),
             changes: broadcast::channel(16).0,
@@ -230,6 +256,13 @@ impl LocalClipboard {
     /// The phone PULLed `clip_id`: if that is our current image, offer it over fex and return the
     /// service 2 message that tells the phone where to fetch it.
     fn offer_current_image(&self, clip_id: i64) -> Option<Value> {
+        let files = match &*self.current_files.lock().unwrap() {
+            Some((id, files)) if *id == clip_id => Some(files.clone()),
+            _ => None,
+        };
+        if let Some(files) = files {
+            return self.offer_files(clip_id, &files);
+        }
         let image = match &*self.current_image.lock().unwrap() {
             Some((id, img)) if *id == clip_id => img.clone(),
             _ => {
@@ -257,6 +290,72 @@ impl LocalClipboard {
         }))
     }
 
+    /// The phone PULLed our file copy `clip_id`: read the files, offer them over fex and return the
+    /// service 2 message, shaped like the image offer.
+    fn offer_files(&self, clip_id: i64, files: &[ClipFile]) -> Option<Value> {
+        let Some((port, fingerprint)) = self.fex_endpoint.get() else {
+            warn!("clipboard: no fex endpoint configured; can't send the files");
+            return None;
+        };
+        let mut out = Vec::with_capacity(files.len());
+        for f in files {
+            match std::fs::read(&f.path) {
+                Ok(data) => out.push(smartconnect_fex::server::OutFile { name: f.name.clone(), mime_type: "*/*".to_owned(), data }),
+                Err(e) => {
+                    warn!(path = %f.path.display(), "clipboard: reading a copied file failed: {e}");
+                    return None;
+                }
+            }
+        }
+        let offer = self.fex.offer(&out, "", "");
+        info!(clip_id, files = out.len(), "clipboard: the phone pulled our files; offering them over fex");
+        Some(json!({
+            "ver": "1.0",
+            "cmd": FEX_CMD_DOWNLOAD_FROM_PC,
+            "serviceId": SERVICE_CLIPBOARD,
+            "requestId": offer.task_id,
+            "port": port,
+            "fingerprint": fingerprint,
+            "token": offer.token,
+            "fexId": 0,
+            "autoDownload": false,
+        }))
+    }
+
+    /// Records a file-manager copy and hands it to the sessions. Folders are skipped (only files
+    /// are offered); nothing is sent when no regular file remains or the total is too big.
+    fn local_files_changed(&self, paths: Vec<std::path::PathBuf>) {
+        let mut files = Vec::new();
+        for path in paths {
+            let Ok(meta) = std::fs::metadata(&path) else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+            files.push(ClipFile { name, path, size: meta.len() });
+        }
+        if files.is_empty() {
+            return;
+        }
+        let total: u64 = files.iter().map(|f| f.size).sum();
+        if total > MAX_FILES_BYTES {
+            info!(bytes = total, "clipboard: not offering copied files over {} MB", MAX_FILES_BYTES / 1024 / 1024);
+            return;
+        }
+        {
+            let mut last = self.last_files.lock().unwrap();
+            if last.as_ref() == Some(&files) {
+                return;
+            }
+            *last = Some(files.clone());
+        }
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let files = Arc::new(files);
+        *self.current_files.lock().unwrap() = Some((id, files.clone()));
+        info!(clip_id = id, files = files.len(), bytes = total, "clipboard: Linux → phone (files)");
+        let _ = self.changes.send(LocalClip { id, text: String::new(), image: None, files: Some(files) });
+    }
+
     /// Records an image copied on Linux and hands it to the sessions, unless it is the image we
     /// just put there ourselves or is over the phone's limit.
     fn local_image_changed(&self, mime: String, data: Vec<u8>) {
@@ -277,13 +376,14 @@ impl LocalClipboard {
         let image = Arc::new(ClipImage { name, mime, data });
         *self.current_image.lock().unwrap() = Some((id, image.clone()));
         info!(clip_id = id, bytes = image.data.len(), mime = %image.mime, "clipboard: Linux → phone (image)");
-        let _ = self.changes.send(LocalClip { id, text: String::new(), image: Some(image) });
+        let _ = self.changes.send(LocalClip { id, text: String::new(), image: Some(image), files: None });
     }
 
     fn seen(&self, seen: Seen) {
         match seen {
             Seen::Text(text) => self.local_changed(text),
             Seen::Image { mime, data } => self.local_image_changed(mime, data),
+            Seen::Files(paths) => self.local_files_changed(paths),
         }
     }
 
@@ -317,7 +417,7 @@ impl LocalClipboard {
             }
             *last = Some(text.clone());
         }
-        let clip = LocalClip { id: self.next_id.fetch_add(1, Ordering::Relaxed), text, image: None };
+        let clip = LocalClip { id: self.next_id.fetch_add(1, Ordering::Relaxed), text, image: None, files: None };
         info!(clip_id = clip.id, chars = clip.text.chars().count(), "clipboard: Linux → phone");
         let _ = self.changes.send(clip); // no session connected = nothing to do
     }
@@ -364,6 +464,14 @@ impl LocalClipboard {
             let mut lines = event.trim_end_matches('\0').lines();
             let state = lines.next().unwrap_or_default();
             let types: Vec<&str> = lines.map(str::trim).collect();
+            if state != "sensitive" && types.contains(&"text/uri-list") {
+                match Command::new("wl-paste").args(["--no-newline", "--type", "text/uri-list"]).stdin(Stdio::null()).output().await {
+                    Ok(out) if out.status.success() => self.local_files_changed(parse_uri_list(&String::from_utf8_lossy(&out.stdout))),
+                    Ok(out) => debug!("clipboard: wl-paste --type text/uri-list exited with {}", out.status),
+                    Err(e) => warn!("clipboard: wl-paste --type text/uri-list: {e}"),
+                }
+                continue;
+            }
             if state == "sensitive" || types.iter().any(|t| t.starts_with("text/") || *t == "UTF8_STRING" || *t == "STRING") {
                 continue;
             }
@@ -378,7 +486,9 @@ impl LocalClipboard {
 
     async fn watch_wayland(self: Arc<Self>) -> Result<()> {
         let mut child = Command::new("wl-paste")
-            .args(["--type", "text", "--watch", "sh", "-c", r#"printf '%s\n' "$CLIPBOARD_STATE"; cat; printf '\0'"#])
+            // A file-manager copy also offers its paths as text; the image watcher handles those
+            // (state "files" here means: skip).
+            .args(["--type", "text", "--watch", "sh", "-c", r#"if wl-paste --list-types 2>/dev/null | grep -qx 'text/uri-list'; then printf 'files\n'; else printf '%s\n' "$CLIPBOARD_STATE"; cat; fi; printf '\0'"#])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -402,7 +512,7 @@ impl LocalClipboard {
             let (state, text) = event.split_once('\n').unwrap_or((event.as_ref(), ""));
             match state {
                 "sensitive" => debug!("clipboard: skipping a sensitive (password manager) copy"),
-                "nil" | "clear" => {}
+                "nil" | "clear" | "files" => {}
                 _ if text.is_empty() => {}
                 _ => self.local_changed(text.to_owned()),
             }
@@ -459,6 +569,7 @@ mod x11 {
         conn.xfixes_query_version(5, 0)?.reply().context("XFixes")?;
         let atom = |name: &str| -> Result<u32> { Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom) };
         let (clipboard, targets, utf8, incr) = (atom("CLIPBOARD")?, atom("TARGETS")?, atom("UTF8_STRING")?, atom("INCR")?);
+        let uri_list = atom("text/uri-list")?;
         let images: Vec<(u32, &str)> = IMAGE_TYPES.iter().map(|m| Ok((atom(m)?, *m))).collect::<Result<_>>()?;
         // Set by KeePassXC, KDE and others on secrets; such copies never leave the PC.
         let secret = atom("x-kde-passwordManagerHint")?;
@@ -496,12 +607,22 @@ mod x11 {
                         let offered: Vec<u32> = raw.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                         if offered.contains(&secret) {
                             tracing::debug!("clipboard: skipping a sensitive (password manager) copy");
+                        } else if offered.contains(&uri_list) {
+                            // A file-manager copy (it offers its paths as text too).
+                            conn.convert_selection(win, clipboard, uri_list, prop, e.time)?;
+                            conn.flush()?;
                         } else if offered.contains(&utf8) {
                             conn.convert_selection(win, clipboard, utf8, prop, e.time)?;
                             conn.flush()?;
                         } else if let Some((image, _)) = images.iter().find(|(a, _)| offered.contains(a)) {
                             conn.convert_selection(win, clipboard, *image, prop, e.time)?;
                             conn.flush()?;
+                        }
+                    } else if e.target == uri_list {
+                        let (_, data) = read_all(MAX_TEXT_BYTES)?;
+                        let paths = super::parse_uri_list(&String::from_utf8_lossy(&data));
+                        if !paths.is_empty() && tx.send(Seen::Files(paths)).is_err() {
+                            return Ok(());
                         }
                     } else if e.target == utf8 {
                         let (type_, data) = read_all(MAX_TEXT_BYTES)?;
@@ -542,6 +663,37 @@ mod x11 {
             }
         }
     }
+}
+
+/// The local paths in a `text/uri-list` (`file://` URIs, percent-encoded; comments and other
+/// schemes skipped).
+fn parse_uri_list(text: &str) -> Vec<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    text.lines()
+        .map(|l| l.trim_end_matches('\r').trim())
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| l.strip_prefix("file://"))
+        .filter_map(|rest| rest.strip_prefix("localhost").or(Some(rest)).filter(|r| r.starts_with('/')))
+        .map(|path| {
+            let bytes = path.as_bytes();
+            let mut out = Vec::with_capacity(bytes.len());
+            let mut i = 0;
+            while i < bytes.len() {
+                let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
+                match (bytes[i], bytes.get(i + 1).copied().and_then(hex), bytes.get(i + 2).copied().and_then(hex)) {
+                    (b'%', Some(h), Some(l)) => {
+                        out.push(h * 16 + l);
+                        i += 3;
+                    }
+                    (b, _, _) => {
+                        out.push(b);
+                        i += 1;
+                    }
+                }
+            }
+            std::path::PathBuf::from(std::ffi::OsString::from_vec(out))
+        })
+        .collect()
 }
 
 /// The `clipId` of an image clip worth pulling: exactly one regular file (`attr` 128), an image by
@@ -718,7 +870,7 @@ mod tests {
     fn nego_is_confirmed_and_enables_sending() {
         let local = LocalClipboard::new();
         let mut s = Session::default();
-        let clip = LocalClip { id: 5, text: "hi".into(), image: None };
+        let clip = LocalClip { id: 5, text: "hi".into(), image: None, files: None };
         assert!(s.outgoing(&clip).is_none(), "nothing goes out before the phone negotiates");
 
         let confirm = s.handle(&json!({ "msgId": 1, "data": { "version": 1 } }), &local).unwrap();
@@ -803,6 +955,27 @@ mod tests {
     }
 
     #[test]
+    fn uri_lists() {
+        let text = "# comment\r\nfile:///home/u/My%20Docs/a%C3%A9.pdf\r\nfile://localhost/tmp/b.txt\nhttps://x.org/c\nfile://otherhost/d\n";
+        assert_eq!(parse_uri_list(text), vec![std::path::PathBuf::from("/home/u/My Docs/aé.pdf"), std::path::PathBuf::from("/tmp/b.txt")]);
+        assert!(parse_uri_list("").is_empty());
+    }
+
+    #[test]
+    fn file_clip_announcement() {
+        let mut s = Session::default();
+        s.negotiated = true;
+        let files = Arc::new(vec![
+            ClipFile { name: "a.pdf".into(), path: "/x/a.pdf".into(), size: 10 },
+            ClipFile { name: "b.zip".into(), path: "/x/b.zip".into(), size: 20 },
+        ]);
+        let msg = s.outgoing(&LocalClip { id: 7, text: String::new(), image: None, files: Some(files) }).unwrap();
+        assert_eq!(msg["data"]["clipId"], 7);
+        assert_eq!(msg["data"]["filelist"][1], json!({ "attr": 128, "name": "b.zip", "path": "", "size": 20 }));
+        assert_eq!(msg["data"]["storage"], "");
+    }
+
+    #[test]
     fn image_mime_types() {
         assert_eq!(image_mime("Screenshot_2026.PNG"), "image/png");
         assert_eq!(image_mime("IMG_1.jpg"), "image/jpeg");
@@ -821,7 +994,7 @@ mod tests {
     #[test]
     fn long_text_is_truncated_to_the_phone_limit() {
         let s = Session { negotiated: true };
-        let clip = LocalClip { id: 1, text: "é".repeat(MAX_TEXT_CHARS + 10), image: None };
+        let clip = LocalClip { id: 1, text: "é".repeat(MAX_TEXT_CHARS + 10), image: None, files: None };
         let out = s.outgoing(&clip).unwrap();
         assert_eq!(out["data"]["text"].as_str().unwrap().chars().count(), MAX_TEXT_CHARS);
     }
