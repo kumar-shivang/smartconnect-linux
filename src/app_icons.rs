@@ -24,8 +24,36 @@ pub fn enabled() -> bool {
     std::env::var("SMARTCONNECT_APP_ICONS").map_or(true, |v| v != "0")
 }
 
+/// Where the phone's recent apps are kept for the GTK app (next to its `apps.json`).
+pub fn phone_recents_path() -> std::path::PathBuf {
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"))
+        .join("smartconnect/phone-recents.json")
+}
+
+/// Service 17 `cmd 10`: the phone's Recents, newest first (`{pkg, name, cmp, userId, iconName}`).
+/// Saved as a JSON array so the GTK app can offer to open them on the PC.
+fn save_phone_recents(data: &Value) {
+    let Some(apps) = data.get("recentApps").and_then(Value::as_array) else { return };
+    let path = phone_recents_path();
+    let result = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|_| std::fs::write(&path, Value::Array(apps.clone()).to_string()));
+    match result {
+        Ok(()) => info!(apps = apps.len(), "app list: saved the phone's recent apps"),
+        Err(e) => tracing::warn!("app list: saving {} failed: {e}", path.display()),
+    }
+}
+
 /// Called for every service 17 frame from the phone at `phone`.
 pub fn on_app_list(phone: IpAddr, data: &Value) {
+    if data.get("cmd").and_then(Value::as_i64) == Some(10) {
+        save_phone_recents(data);
+        return;
+    }
     let Some(advert) = AppListAdvert::from_data(data) else { return };
     if !enabled() {
         return;

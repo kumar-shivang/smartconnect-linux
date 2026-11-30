@@ -30,6 +30,9 @@ const MIRROR_BIN: &str = "smartconnect-mirror";
 const POLL: Duration = Duration::from_secs(3);
 /// How long a freshly spawned host gets to open its control socket.
 const HOST_START: Duration = Duration::from_secs(8);
+/// How many of the phone's recent apps to show.
+const PHONE_RECENT_MAX: usize = 8;
+
 /// How many recently opened apps to remember for the Recent row.
 const RECENT_MAX: usize = 8;
 
@@ -232,6 +235,11 @@ pub struct AppsPage {
     /// "Recent" heading + chips, hidden until there are recents among the known apps.
     recent_group: gtk::Box,
     recent_flow: gtk::FlowBox,
+    /// "Recent on your phone": the phone's own Recents, to continue them on the PC.
+    phone_group: gtk::Box,
+    phone_flow: gtk::FlowBox,
+    /// The phone's recent packages last shown, to rebuild only on change.
+    phone_shown: RefCell<Vec<String>>,
     /// "All apps" icon grid.
     flow: gtk::FlowBox,
     state: RefCell<AppsState>,
@@ -297,6 +305,27 @@ impl AppsPage {
         recent_group.append(&gtk::Label::builder().label("Recent").xalign(0.0).css_classes(["heading"]).build());
         recent_group.append(&recent_flow);
 
+        // Recent on your phone: the phone's Recents, opened here in their own windows.
+        let phone_flow = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .homogeneous(false)
+            .min_children_per_line(1)
+            .max_children_per_line(12)
+            .column_spacing(8)
+            .row_spacing(8)
+            .build();
+        let phone_group = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).visible(false).build();
+        phone_group.append(&gtk::Label::builder().label("Recent on your phone").xalign(0.0).css_classes(["heading"]).build());
+        phone_group.append(
+            &gtk::Label::builder()
+                .label("Continue an app you were using on the phone in its own window here.")
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["dim-label", "caption"])
+                .build(),
+        );
+        phone_group.append(&phone_flow);
+
         // All apps: an icon grid that adds columns as the window widens (fills the full width).
         let flow = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -321,6 +350,7 @@ impl AppsPage {
             .build();
         column.append(&bar_clamp);
         column.append(&running);
+        column.append(&phone_group);
         column.append(&recent_group);
         column.append(&all_group);
         let clamp = adw::Clamp::builder().maximum_size(1700).tightening_threshold(1700).child(&column).build();
@@ -352,6 +382,9 @@ impl AppsPage {
             running,
             recent_group,
             recent_flow,
+            phone_group,
+            phone_flow,
+            phone_shown: RefCell::default(),
             flow,
             state: RefCell::new(AppsState { recent: prefs::load().apps.recent, ..AppsState::default() }),
             polling: Cell::new(false),
@@ -587,8 +620,47 @@ impl AppsPage {
         button
     }
 
+    /// Rebuilds "Recent on your phone" from the list the daemon saved (the phone's Recents), keeping
+    /// the apps that are in the current app list, newest first. Skips the work when unchanged.
+    fn rebuild_phone_recent(self: &Rc<Self>, force: bool) {
+        let recent: Vec<(String, Option<String>)> = std::fs::read_to_string(cache_dir().join("phone-recents.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|a| {
+                let pkg = a.get("pkg").and_then(Value::as_str)?.to_owned();
+                Some((pkg, a.get("cmp").and_then(Value::as_str).map(str::to_owned)))
+            })
+            .collect();
+        let apps: Vec<App> = {
+            let st = self.state.borrow();
+            recent
+                .iter()
+                .filter_map(|(pkg, cmp)| {
+                    st.apps.iter().find(|a| &a.pkg == pkg && (cmp.is_none() || a.cmp == *cmp)).or_else(|| st.apps.iter().find(|a| &a.pkg == pkg)).cloned()
+                })
+                .take(PHONE_RECENT_MAX)
+                .collect()
+        };
+        let keys: Vec<String> = apps.iter().map(|a| format!("{}/{}", a.pkg, a.cmp.as_deref().unwrap_or(""))).collect();
+        if !force && *self.phone_shown.borrow() == keys {
+            return;
+        }
+        *self.phone_shown.borrow_mut() = keys;
+        while let Some(child) = self.phone_flow.first_child() {
+            self.phone_flow.remove(&child);
+        }
+        for app in &apps {
+            let chip = self.recent_chip(app);
+            self.phone_flow.append(&chip);
+        }
+        self.phone_group.set_visible(!apps.is_empty());
+    }
+
     /// Rebuilds the Recent chips from the remembered packages that are in the current app list.
     fn rebuild_recent(self: &Rc<Self>) {
+        self.rebuild_phone_recent(true);
         while let Some(child) = self.recent_flow.first_child() {
             self.recent_flow.remove(&child);
         }
@@ -701,6 +773,7 @@ impl AppsPage {
             let Some(p) = weak.upgrade() else { return };
             p.polling.set(false);
             p.set_sessions(list);
+            p.rebuild_phone_recent(false);
         });
     }
 
