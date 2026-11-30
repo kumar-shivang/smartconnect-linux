@@ -546,7 +546,7 @@ impl Session {
         if sc.is_some_and(|c| matches!(c, (0x5B | 0x5C, E0))) {
             return;
         }
-        let (ctrl, alt, shift) = {
+        let (ctrl, alt, shift, meta) = {
             let mut st = self.st.lock().unwrap();
             if let Some(code) = sc.filter(|c| is_modifier(*c)) {
                 if down {
@@ -556,19 +556,36 @@ impl Session {
                 }
             }
             let h = |c: (i64, i64)| st.held_mods.contains(&c);
-            (h((0x1D, 0)) || h((0x1D, E0)), h((0x38, 0)) || h((0x38, E0)), h((0x2A, 0)) || h((0x36, 0)))
+            let meta = keys::meta_state(&st.held_mods);
+            (h((0x1D, 0)) || h((0x1D, E0)), h((0x38, 0)) || h((0x38, E0)), h((0x2A, 0)) || h((0x36, 0)), meta)
         };
         // Phone navigation bindings (the key itself is swallowed, press and release).
         let phone_key = match key {
             "Escape" if !shift => Some(KEYCODE_BACK),
             "h" | "H" if ctrl && alt => Some(KEYCODE_HOME),
-            "r" | "R" if ctrl && alt => Some(KEYCODE_APP_SWITCH),
+            // Mobile desktop has no Android Recents; Ctrl+Alt+R is Alt+Tab there (below).
+            "r" | "R" if ctrl && alt && self.pkg != "desktop" => Some(KEYCODE_APP_SWITCH),
             "b" | "B" if ctrl && alt => Some(KEYCODE_BACK),
             _ => None,
         };
         if let Some(k) = phone_key {
             if down {
                 self.android_key(d, k);
+            }
+            return;
+        }
+        // Ctrl+Alt+R in mobile desktop: Alt+Tab (the desktop's app switcher; GNOME keeps the real
+        // Alt+Tab). Ctrl is released on the phone and Alt stays down there, so each further R while
+        // Ctrl+Alt are held moves on, and letting go of Alt picks the app.
+        if matches!(key, "r" | "R") && ctrl && alt && self.pkg == "desktop" {
+            if down {
+                let held: Vec<(i64, i64)> = self.st.lock().unwrap().held_mods.iter().copied().filter(|c| c.0 == 0x1D).collect();
+                for (code, flags) in held {
+                    self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": false, "metaState": keys::META_ALT }));
+                }
+                for down in [true, false] {
+                    self.d.input(3, json!({ "displayId": d, "flags": 0, "key": 0x0F, "down": down, "metaState": keys::META_ALT }));
+                }
             }
             return;
         }
@@ -583,13 +600,14 @@ impl Session {
                     self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": false, "metaState": 0 }));
                 }
                 for down in [true, false] {
-                    self.d.input(3, json!({ "displayId": d, "flags": E0, "key": 0x5B, "down": down, "metaState": 0 }));
+                    let meta = if down { keys::META_SUPER } else { 0 };
+                    self.d.input(3, json!({ "displayId": d, "flags": E0, "key": 0x5B, "down": down, "metaState": meta }));
                 }
             }
             return;
         }
         if let Some((code, flags)) = sc {
-            self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": down, "metaState": 0 }));
+            self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": down, "metaState": meta }));
         } else if down {
             match key_text(key) {
                 Some(text) => self.d.input(7, json!({ "displayId": d, "text": text })),

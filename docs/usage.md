@@ -329,7 +329,7 @@ Input in the mirror window (also listed in the GTK app under the device menu →
 | `Esc` | Back (`Shift+Esc` sends a real Escape) |
 | `Ctrl+Alt+B` | Back |
 | `Ctrl+Alt+H` | Home |
-| `Ctrl+Alt+R` | Recents (app switcher) |
+| `Ctrl+Alt+R` | Recents (app switcher). In mobile desktop, which has no Recents: Alt+Tab, switching apps (keep Ctrl+Alt held and press R again to move on; letting go picks the app) |
 | `Ctrl+Alt+S` | Super (the launcher in mobile desktop) |
 | Other keys (`Ctrl+C`/`V`/`A`, `Alt+Tab`, arrows, F-keys, …) | Sent as real key presses (PC scancodes, US layout) |
 

@@ -219,7 +219,7 @@ whose `messageId` is not newer than the last one for that `instanceId` is droppe
 | cmd | Direction | Name | `data` | Tag |
 |---|---|---|---|---|
 | 1 | PC → phone | REQUEST_CAP | `{"ver": 1, "displayId": D, "caps": 3}`. Bit values: 1 keyboard, 2 mouse, 4 touch (ignored by this request). Creates a virtual keyboard and mouse bound to display D. Send once per display before any input. | OBSERVED on a device |
-| 3 | PC → phone | KEYBOARD | `{"displayId": D, "flags": F, "key": K, "down": bool, "metaState": 0}` (key codes below) | OBSERVED |
+| 3 | PC → phone | KEYBOARD | `{"displayId": D, "flags": F, "key": K, "down": bool, "metaState": M}` (key codes below). `M` is Android's `KeyEvent` meta state (Shift 0x41, Alt 0x12, Ctrl 0x3000, Meta 0x30000 for the left keys). The phone builds the key event from `metaState`, not from earlier modifier key events: Tab after an Alt down with `metaState` 0 is a plain Tab, with 0x12 it is Alt+Tab (OBSERVED in mobile desktop) | OBSERVED |
 | 4 | PC → phone | MOUSE_MOVE | `{"displayId": D, "x": X, "y": Y}`, **absolute** | OBSERVED on a device |
 | 5 | PC → phone | MOUSE_BUTTON | `{"displayId": D, "key": B, "x": X, "y": Y, "down": bool}`. B: 1 left, 2 middle, 3 right, 4 wheel (one notch per message; `down: true` scrolls the content down, `false` up), 5 horizontal wheel (ignored). The phone may swap left and right for a left-handed user. | OBSERVED on a device |
 | 7 | PC → phone | TEXT_COMMITTED | `{"displayId": D, "text": "…"}`, text committed as if typed with an input method | OBSERVED |
@@ -238,7 +238,7 @@ from the video sink are already in frame pixels in this project.
 **Key codes.** `key` is a PC/AT set-1 scancode (for most keys equal to the Linux evdev code).
 `flags`: `0x100` = an E0-prefixed key (arrows, Home/End, Page Up/Down, Insert/Delete, right
 Ctrl/Alt, Super, Menu, keypad Enter and `/`), `0x1000` = `key` is an Android keycode instead. This
-project sends Android BACK (4), HOME (3), APP_SWITCH (187) and media keys (volume, play/pause,
+project sends Android BACK (4), HOME (3), APP_SWITCH (187; ignored on the mobile desktop display, which has no Recents) and media keys (volume, play/pause,
 next, previous, stop, mute) with `0x1000`. The phone app also defines `0x10000` for media keys
 (OBSERVED in code, not used here). Release every held key and button before leaving a session.
 

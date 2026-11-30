@@ -10,6 +10,31 @@ pub fn is_modifier(c: (i64, i64)) -> bool {
     matches!(c, (0x1D | 0x2A | 0x36 | 0x38, 0) | (0x1D | 0x38 | 0x5B | 0x5C, E0))
 }
 
+/// Android `KeyEvent` meta-state flags.
+pub const META_SHIFT: i64 = 0x1 | 0x40;
+pub const META_ALT: i64 = 0x2 | 0x10;
+pub const META_CTRL: i64 = 0x1000 | 0x2000;
+pub const META_SUPER: i64 = 0x10000 | 0x20000;
+
+/// The Android meta state for the held modifier keys (scancode, flags). The phone builds its key
+/// events from this field, not from the modifier key events: a Tab sent while Alt is down but with
+/// meta state 0 is a plain Tab (OBSERVED in mobile desktop).
+pub fn meta_state<'a>(held: impl IntoIterator<Item = &'a (i64, i64)>) -> i64 {
+    held.into_iter()
+        .map(|c| match *c {
+            (0x2A, 0) => META_SHIFT,
+            (0x36, 0) => 0x1 | 0x80,
+            (0x1D, 0) => META_CTRL,
+            (0x1D, E0) => 0x1000 | 0x4000,
+            (0x38, 0) => META_ALT,
+            (0x38, E0) => 0x2 | 0x20,
+            (0x5B, E0) => META_SUPER,
+            (0x5C, E0) => 0x10000 | 0x40000,
+            _ => 0,
+        })
+        .fold(0, |a, b| a | b)
+}
+
 /// X keysym name → PC/AT set-1 scancode and flags (0x100 = E0-extended), US layout.
 /// Shifted keysyms ("exclam", "A") map to their base key: Shift is sent as its own key.
 pub fn scancode(key: &str) -> Option<(i64, i64)> {
@@ -142,5 +167,19 @@ pub fn key_text(key: &str) -> Option<String> {
     match (chars.next(), chars.next()) {
         (Some(c), None) if !c.is_control() => Some(c.to_string()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meta_states() {
+        assert_eq!(meta_state(&[]), 0);
+        assert_eq!(meta_state(&[(0x38, 0)]), 0x12);
+        assert_eq!(meta_state(&[(0x1D, 0), (0x2A, 0)]), 0x3041);
+        assert_eq!(meta_state(&[(0x1D, E0), (0x38, E0)]), 0x4000 | 0x1000 | 0x20 | 0x2);
+        assert_eq!(meta_state(&[(0x1E, 0)]), 0, "not a modifier");
     }
 }

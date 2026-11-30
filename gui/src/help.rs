@@ -9,7 +9,7 @@ const PHONE_KEYS: [(&[&str], &str, &str); 9] = [
     (&["Shift", "Esc"], "", "A real Escape key"),
     (&["Ctrl", "Alt", "B"], "", "Back"),
     (&["Ctrl", "Alt", "H"], "", "Home"),
-    (&["Ctrl", "Alt", "R"], "", "Recents (app switcher)"),
+    (&["Ctrl", "Alt", "R"], "", "Recents; in mobile desktop, switch apps (keep Ctrl+Alt held, press R again to move on)"),
     (&["Ctrl", "Alt", "S"], "", "Super: the app launcher in mobile desktop"),
     (&[], "Mouse back button", "Back"),
     (&[], "Mouse wheel", "Scroll"),

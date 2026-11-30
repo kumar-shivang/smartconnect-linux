@@ -27,6 +27,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Fixed
 
+- Phone windows send the held modifiers with every key (Android `metaState`), so Ctrl, Alt and Shift combinations reach the phone as combinations. In mobile desktop, `Ctrl+Alt+R` now switches apps (Alt+Tab); the Recents key did nothing there.
 - Images copied on the PC reach the phone again when it is connected by USB cable: the check that fex downloads come from the connected phone compared against its Wi-Fi address only, so a phone on the cable was always refused. It now accepts any address that holds a live session.
 - Mirror and app windows: the Super key is no longer forwarded (the desktop and the phone both reacted, and a held Super made every later key a Super shortcut on the phone); `Ctrl+Alt+S` sends the phone's Super instead. Modifier keys still held when the window loses focus (Alt+Tab, the overview) are released on the phone.
 
