@@ -69,6 +69,20 @@ fn main() -> Result<()> {
                 Ok(())
             })
         }
+        Some("put") => {
+            // One local file to the phone: `put --local FILE --phone-path /sdcard/…/NAME`.
+            let dir = flag(&args, "--state-dir").map(PathBuf::from).unwrap_or_else(Identity::default_dir);
+            let id = Identity::load_or_create(&dir).context("loading the TLS identity")?;
+            let local = PathBuf::from(req(&args, "--local")?);
+            let phone_path = req(&args, "--phone-path")?;
+            let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+            rt.block_on(async {
+                let target = resolve_target(&args, &id).await?;
+                let n = nfs::put_file(&id, &target, &local, &phone_path).await?;
+                println!("{n} bytes written to {phone_path} on the phone");
+                Ok(())
+            })
+        }
         Some("mount") => {
             // First, before any thread exists: SIGINT/SIGTERM/SIGHUP unmount cleanly.
             fuse::install_signal_handler();
@@ -86,7 +100,8 @@ fn main() -> Result<()> {
             // Test endpoints given on the command line are reused as is on reconnect; otherwise the
             // handshake is redone through the daemon (the phone's ports change per session).
             let source = if flag(&args, "--ip").is_some() { fuse::Source::Fixed(target.clone()) } else { fuse::Source::Daemon };
-            fuse::mount(id, source, &target, &mountpoint)
+            let read_only = args.iter().any(|a| a == "--read-only");
+            fuse::mount(id, source, &target, &mountpoint, read_only)
         }
         Some("serve") => {
             let dir = flag(&args, "--state-dir").map(PathBuf::from).unwrap_or_else(Identity::default_dir);
@@ -129,8 +144,10 @@ USAGE (phone → PC, browse the phone's storage):
       list the phone's export root (handshakes with the phone via the daemon)
   smartconnect-files get --phone-path /sdcard/DIR/FILE --out FILE [--state-dir DIR]
       copy one file from the phone to FILE (used by Share Hub's Save)
-  smartconnect-files mount --mountpoint DIR [--path /sdcard] [--state-dir DIR]
-      mount the phone's storage (read-only) as a FUSE filesystem at DIR
+  smartconnect-files put --local FILE --phone-path /sdcard/DIR/NAME [--state-dir DIR]
+      copy one file to the phone (fails if NAME exists)
+  smartconnect-files mount --mountpoint DIR [--path /sdcard] [--read-only] [--state-dir DIR]
+      mount the phone's storage as a FUSE filesystem at DIR (writable unless --read-only)
 
 USAGE (PC → phone, let the phone browse a PC folder):
   smartconnect-files serve [--sharedir DIR] [--include-hidden] [--read-only] [--label /NAME] [--port 2049] [--ip ADDR] [--state-dir DIR]

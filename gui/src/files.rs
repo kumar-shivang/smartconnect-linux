@@ -1,4 +1,4 @@
-//! Files page: the phone's storage as a read-only FUSE mount, through `smartconnect-files` (svc
+//! Files page: the phone's storage as a FUSE mount, through `smartconnect-files` (svc
 //! File Station).
 //!
 //! `smartconnect-files mount --mountpoint DIR` runs in the foreground and blocks until the mount is
@@ -334,7 +334,7 @@ impl FilesPage {
         let auto_mount = adw::SwitchRow::builder().title("Mount automatically when connected").build();
         let group = adw::PreferencesGroup::builder()
             .title("Storage")
-            .description("The phone's storage is mounted read-only.")
+            .description("Changes in the mounted folder (copy, rename, delete, new folders) are made on the phone.")
             .build();
         group.add(&location);
         group.add(&auto_mount);
@@ -938,7 +938,7 @@ impl FilesPage {
                 _ => st.dir.display().to_string(),
             },
         });
-        self.readonly.set_visible(mounted);
+        self.readonly.set_visible(false); // the mount is writable now
 
         self.mount.set_visible(!mounted);
         self.mount.set_label(if mounting { "Mounting…" } else { "Mount" });

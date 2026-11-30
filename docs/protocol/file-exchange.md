@@ -594,8 +594,9 @@ cert fingerprint and presents a self-signed cert whose fingerprint was announced
 
 ### What is still open
 
-1. **The write path.** The mount is read-only: NFS writes to the phone (and the `nfs_dependency`
-   bit-16 data channel they may need) are not built.
+1. **The write path (resolved).** The phone's NFS server accepts CREATE (GUARDED), WRITE
+   (FILE_SYNC), SETATTR (size), MKDIR, REMOVE, RMDIR and RENAME on the ordinary connection; no
+   `nfs_dependency` bit-16 data channel was needed (OBSERVED on a device, `files/src/fuse.rs`).
 2. **A live `serve` test.** The PC→phone server answers the phone's own `type:0` on service 168 and
    passes loopback tests, but no phone has mounted it yet. Unconfirmed on the wire: which reply
    fields the phone insists on, and whether it uses portmap.

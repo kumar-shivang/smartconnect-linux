@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use nfs3_client::Nfs3Connection;
 use nfs3_client::Nfs3ConnectionBuilder;
 use nfs3_client::tokio::TokioIo;
-use nfs3_types::nfs3::{GETATTR3args, LOOKUP3args, Nfs3Result, READ3args, READDIRPLUS3args, diropargs3, filename3};
+use nfs3_types::nfs3::{CREATE3args, GETATTR3args, LOOKUP3args, Nfs3Option, Nfs3Result, WRITE3args, createhow3, sattr3, stable_how, READ3args, READDIRPLUS3args, diropargs3, filename3};
 use tokio::net::TcpStream;
 
 use crate::cert::Identity;
@@ -144,6 +144,56 @@ pub async fn get_file(id: &Identity, t: &MountTarget, phone_path: &str, out: &st
     }
     tokio::fs::rename(&part, out).await.with_context(|| format!("moving into {}", out.display()))?;
     Ok(offset)
+}
+
+/// Bytes sent per WRITE.
+const WRITE_CHUNK: usize = 64 * 1024;
+
+/// Copies the local file `local` to `phone_path` (absolute, under the export) on the phone. Fails
+/// if that name exists already (GUARDED create). Returns the byte count.
+pub async fn put_file(id: &Identity, t: &MountTarget, local: &std::path::Path, phone_path: &str) -> Result<u64> {
+    let mut parts = components_under(&t.path, phone_path)
+        .with_context(|| format!("{phone_path} is not under the phone's export {}", t.path))?;
+    let name = parts.pop().context("no file name")?;
+    let data = tokio::fs::read(local).await.with_context(|| format!("reading {}", local.display()))?;
+    let mut conn = connect(id, t).await?;
+    let mut dir = conn.root_nfs_fh3();
+    for part in &parts {
+        let args = LOOKUP3args { what: diropargs3 { dir, name: filename3::from(part.as_bytes()) } };
+        dir = match conn.lookup(&args).await.context("LOOKUP")? {
+            Nfs3Result::Ok(ok) => ok.object,
+            Nfs3Result::Err((code, _)) => anyhow::bail!("the phone has no folder {part} ({code:?})"),
+        };
+    }
+    let args = CREATE3args {
+        where_: diropargs3 { dir: dir.clone(), name: filename3::from(name.as_bytes()) },
+        how: createhow3::GUARDED(sattr3::default()),
+    };
+    let fh = match conn.create(&args).await.context("CREATE")? {
+        Nfs3Result::Ok(ok) => match ok.obj {
+            Nfs3Option::Some(fh) => fh,
+            Nfs3Option::None => {
+                let args = LOOKUP3args { what: diropargs3 { dir, name: filename3::from(name.as_bytes()) } };
+                match conn.lookup(&args).await.context("LOOKUP after CREATE")? {
+                    Nfs3Result::Ok(ok) => ok.object,
+                    Nfs3Result::Err((code, _)) => anyhow::bail!("the new file vanished ({code:?})"),
+                }
+            }
+        },
+        Nfs3Result::Err((code, _)) => anyhow::bail!("the phone refused to create {phone_path}: {code:?}"),
+    };
+    let mut offset = 0usize;
+    while offset < data.len() {
+        let chunk = &data[offset..(offset + WRITE_CHUNK).min(data.len())];
+        let args = WRITE3args { file: fh.clone(), offset: offset as u64, count: chunk.len() as u32, stable: stable_how::FILE_SYNC, data: chunk.into() };
+        match conn.write(&args).await.context("WRITE")? {
+            Nfs3Result::Ok(ok) if ok.count > 0 => offset += ok.count as usize,
+            Nfs3Result::Ok(_) => anyhow::bail!("the phone accepted no bytes at offset {offset}"),
+            Nfs3Result::Err((code, _)) => anyhow::bail!("the phone refused a WRITE at offset {offset}: {code:?}"),
+        }
+    }
+    conn.unmount().await.ok();
+    Ok(offset as u64)
 }
 
 #[cfg(test)]

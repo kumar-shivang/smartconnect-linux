@@ -37,11 +37,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow};
 use fuser::{
-    Config, Errno, FileAttr, FileHandle, FileType, Filesystem, FopenFlags, Generation, INodeNo,
-    KernelConfig, MountOption, OpenFlags, ReplyAttr, ReplyData, ReplyDirectory, ReplyDirectoryPlus,
-    ReplyEmpty, ReplyEntry, ReplyOpen, Request, Session, SessionUnmounter,
+    BsdFileFlags, Config, Errno, FileAttr, FileHandle, FileType, Filesystem, FopenFlags, Generation, INodeNo,
+    KernelConfig, LockOwner, MountOption, OpenFlags, RenameFlags, ReplyAttr, ReplyCreate, ReplyData, ReplyDirectory,
+    ReplyDirectoryPlus, ReplyEmpty, ReplyEntry, ReplyOpen, ReplyWrite, Request, Session, SessionUnmounter, TimeOrNow,
+    WriteFlags,
 };
 use nfs3_types::nfs3::{
+    CREATE3args, MKDIR3args, REMOVE3args, RENAME3args, RMDIR3args, SETATTR3args, WRITE3args, createhow3, sattr3,
+    stable_how,
     GETATTR3args, LOOKUP3args, Nfs3Option, Nfs3Result, READ3args, READDIRPLUS3args, cookieverf3,
     diropargs3, fattr3, filename3, ftype3, nfs_fh3, nfsstat3, nfstime3,
 };
@@ -230,6 +233,25 @@ impl Inodes {
     fn invalidate(&mut self, ino: u64) {
         if let Some(n) = self.nodes.get_mut(&ino).filter(|_| ino != 1) {
             n.epoch = 0;
+        }
+    }
+
+    /// `name` was removed from `parent` on the phone.
+    fn forget(&mut self, parent: u64, name: &[u8]) {
+        if let Some(ino) = self.by_path.remove(&(parent, name.to_vec())) {
+            self.nodes.remove(&ino);
+        }
+    }
+
+    /// `name` in `parent` is now `new_name` in `new_parent` (same inode, same handle).
+    fn rename(&mut self, parent: u64, name: &[u8], new_parent: u64, new_name: &[u8]) {
+        self.forget(new_parent, new_name);
+        if let Some(ino) = self.by_path.remove(&(parent, name.to_vec())) {
+            self.by_path.insert((new_parent, new_name.to_vec()), ino);
+            if let Some(n) = self.nodes.get_mut(&ino) {
+                n.parent = new_parent;
+                n.name = new_name.to_vec();
+            }
         }
     }
 
@@ -428,14 +450,16 @@ enum DirErr {
 
 pub struct PhoneFs {
     core: Arc<Core>,
+    /// Refuse every change (`--read-only`).
+    read_only: bool,
     /// Directory listings cached between `opendir` and `releasedir`, keyed by the dir file handle.
     dirs: Mutex<HashMap<u64, Arc<Vec<DirEntry>>>>,
     next_handle: AtomicU64,
 }
 
-/// Mounts the phone's export at `mountpoint` (read-only) and runs until unmounted (by the user, a
+/// Mounts the phone's export at `mountpoint` (writable unless `read_only`) and runs until unmounted (by the user, a
 /// signal, or the supervisor giving up — the latter is an error).
-pub fn mount(id: Identity, source: Source, target: &MountTarget, mountpoint: &Path) -> Result<()> {
+pub fn mount(id: Identity, source: Source, target: &MountTarget, mountpoint: &Path, read_only: bool) -> Result<()> {
     let rt = Runtime::new().context("starting the async runtime")?;
     let conn = rt.block_on(connect(&id, target))?;
     let root = conn.root_nfs_fh3();
@@ -451,12 +475,12 @@ pub fn mount(id: Identity, source: Source, target: &MountTarget, mountpoint: &Pa
         uid: unsafe { libc::getuid() },
         gid: unsafe { libc::getgid() },
     });
-    let fs = PhoneFs { core: core.clone(), dirs: Mutex::new(HashMap::new()), next_handle: AtomicU64::new(1) };
+    let fs = PhoneFs { core: core.clone(), read_only, dirs: Mutex::new(HashMap::new()), next_handle: AtomicU64::new(1) };
     // AutoUnmount would need AllowOther/AllowRoot (system `user_allow_other`); instead we unmount
     // ourselves on a signal or when giving up.
     let mut config = Config::default();
     config.mount_options = vec![
-        MountOption::RO,
+        if read_only { MountOption::RO } else { MountOption::RW },
         MountOption::FSName("smartconnect-phone".into()),
         MountOption::Subtype("smartconnect".into()),
         MountOption::DefaultPermissions,
@@ -483,6 +507,39 @@ pub fn mount(id: Identity, source: Source, target: &MountTarget, mountpoint: &Pa
 }
 
 impl PhoneFs {
+    /// Fresh attributes for `ino` (after a change).
+    fn attr_now(&self, ino: u64) -> Result<FileAttr, Errno> {
+        let core = &self.core;
+        match core.with_fh(ino, |object| core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| c.getattr(&GETATTR3args { object }).await))? {
+            Nfs3Result::Ok(ok) => Ok(attr_of(ino, &ok.obj_attributes, core.uid, core.gid)),
+            Nfs3Result::Err((code, _)) => Err(errno(code)),
+        }
+    }
+
+    /// The inode and attributes of a just-created `name` in `parent`, from the reply or a LOOKUP.
+    fn new_entry(&self, parent: u64, name: &[u8], fh: Nfs3Option<nfs_fh3>, attrs: Nfs3Option<fattr3>) -> Result<(u64, FileAttr), Errno> {
+        let core = &self.core;
+        let epoch = core.epoch.load(Ordering::SeqCst);
+        let (fh, attrs) = match (fh, attrs) {
+            (Nfs3Option::Some(fh), Nfs3Option::Some(a)) => (fh, a),
+            _ => {
+                let name = name.to_vec();
+                match core.with_fh(parent, |dir| {
+                    let args = LOOKUP3args { what: diropargs3 { dir, name: filename3::from(name.clone()) } };
+                    core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| c.lookup(&args).await)
+                })? {
+                    Nfs3Result::Ok(ok) => match ok.obj_attributes {
+                        Nfs3Option::Some(a) => (ok.object, a),
+                        Nfs3Option::None => return Err(Errno::EIO),
+                    },
+                    Nfs3Result::Err((code, _)) => return Err(errno(code)),
+                }
+            }
+        };
+        let ino = core.inodes.lock().unwrap().intern(parent, name, fh, epoch);
+        Ok((ino, attr_of(ino, &attrs, core.uid, core.gid)))
+    }
+
     /// Reads a whole directory (following the NFS cookie across calls), interning inodes and building
     /// ready-to-serve entries. Includes `.` and `..`. Retries once with a fresh handle when stale.
     fn fetch_dir(&self, dir_ino: u64) -> Result<Vec<DirEntry>, Errno> {
@@ -656,8 +713,233 @@ impl Filesystem for PhoneFs {
         }
     }
 
-    fn open(&self, _req: &Request, _ino: INodeNo, _flags: OpenFlags, reply: ReplyOpen) {
+    fn open(&self, _req: &Request, _ino: INodeNo, flags: OpenFlags, reply: ReplyOpen) {
+        if self.read_only && (flags.0 & libc::O_ACCMODE) != libc::O_RDONLY {
+            reply.error(Errno::EROFS);
+            return;
+        }
         reply.opened(FileHandle(0), FopenFlags::empty());
+    }
+
+    fn create(&self, _req: &Request, parent: INodeNo, name: &OsStr, mode: u32, umask: u32, _flags: i32, reply: ReplyCreate) {
+        if self.read_only {
+            return reply.error(Errno::EROFS);
+        }
+        let core = &self.core;
+        let name = name.as_bytes().to_vec();
+        let attrs = sattr3 { mode: Nfs3Option::Some(mode & !umask & 0o7777), ..Default::default() };
+        let res = core.with_fh(parent.0, |dir| {
+            let args = CREATE3args { where_: diropargs3 { dir, name: filename3::from(name.clone()) }, how: createhow3::GUARDED(attrs.clone()) };
+            core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| c.create(&args).await)
+        });
+        match res {
+            Ok(Nfs3Result::Ok(ok)) => match self.new_entry(parent.0, &name, ok.obj, ok.obj_attributes) {
+                Ok((_, attr)) => reply.created(&TTL, &attr, Generation(0), FileHandle(0), FopenFlags::empty()),
+                Err(e) => reply.error(e),
+            },
+            Ok(Nfs3Result::Err((code, _))) => reply.error(errno(code)),
+            Err(e) => reply.error(e),
+        }
+    }
+
+    fn write(
+        &self,
+        _req: &Request,
+        ino: INodeNo,
+        _fh: FileHandle,
+        offset: u64,
+        data: &[u8],
+        _write_flags: WriteFlags,
+        _flags: OpenFlags,
+        _lock_owner: Option<LockOwner>,
+        reply: ReplyWrite,
+    ) {
+        if self.read_only {
+            return reply.error(Errno::EROFS);
+        }
+        let core = &self.core;
+        let res = core.with_fh(ino.0, |file| {
+            let args = WRITE3args { file, offset, count: data.len() as u32, stable: stable_how::FILE_SYNC, data: data.to_vec().into() };
+            core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| c.write(&args).await)
+        });
+        match res {
+            Ok(Nfs3Result::Ok(ok)) => reply.written(ok.count),
+            Ok(Nfs3Result::Err((code, _))) => reply.error(errno(code)),
+            Err(e) => reply.error(e),
+        }
+    }
+
+    fn setattr(
+        &self,
+        _req: &Request,
+        ino: INodeNo,
+        mode: Option<u32>,
+        _uid: Option<u32>,
+        _gid: Option<u32>,
+        size: Option<u64>,
+        _atime: Option<TimeOrNow>,
+        _mtime: Option<TimeOrNow>,
+        _ctime: Option<SystemTime>,
+        _fh: Option<FileHandle>,
+        _crtime: Option<SystemTime>,
+        _chgtime: Option<SystemTime>,
+        _bkuptime: Option<SystemTime>,
+        _flags: Option<BsdFileFlags>,
+        reply: ReplyAttr,
+    ) {
+        // Only size (truncate) and mode reach the phone; owners and times stay as the phone keeps them.
+        if size.is_some() || mode.is_some() {
+            if self.read_only {
+                return reply.error(Errno::EROFS);
+            }
+            let core = &self.core;
+            let new_attributes = sattr3 {
+                mode: mode.map_or(Nfs3Option::None, |m| Nfs3Option::Some(m & 0o7777)),
+                size: size.map_or(Nfs3Option::None, Nfs3Option::Some),
+                ..Default::default()
+            };
+            let res = core.with_fh(ino.0, |object| {
+                let args = SETATTR3args { object, new_attributes: new_attributes.clone(), guard: Nfs3Option::None };
+                core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| c.setattr(&args).await)
+            });
+            match res {
+                Ok(Nfs3Result::Ok(_)) => {}
+                // The phone may not honour a mode change; a failed one alone is not worth failing for.
+                Ok(Nfs3Result::Err(_)) if size.is_none() => {}
+                Ok(Nfs3Result::Err((code, _))) => return reply.error(errno(code)),
+                Err(e) => return reply.error(e),
+            }
+        }
+        match self.attr_now(ino.0) {
+            Ok(attr) => reply.attr(&TTL, &attr),
+            Err(e) => reply.error(e),
+        }
+    }
+
+    fn mkdir(&self, _req: &Request, parent: INodeNo, name: &OsStr, mode: u32, umask: u32, reply: ReplyEntry) {
+        if self.read_only {
+            return reply.error(Errno::EROFS);
+        }
+        let core = &self.core;
+        let name = name.as_bytes().to_vec();
+        let attributes = sattr3 { mode: Nfs3Option::Some(mode & !umask & 0o7777), ..Default::default() };
+        let res = core.with_fh(parent.0, |dir| {
+            let args = MKDIR3args { where_: diropargs3 { dir, name: filename3::from(name.clone()) }, attributes: attributes.clone() };
+            core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| c.mkdir(&args).await)
+        });
+        match res {
+            Ok(Nfs3Result::Ok(ok)) => match self.new_entry(parent.0, &name, ok.obj, ok.obj_attributes) {
+                Ok((_, attr)) => reply.entry(&TTL, &attr, Generation(0)),
+                Err(e) => reply.error(e),
+            },
+            Ok(Nfs3Result::Err((code, _))) => reply.error(errno(code)),
+            Err(e) => reply.error(e),
+        }
+    }
+
+    fn unlink(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEmpty) {
+        self.remove_entry(parent, name, false, reply);
+    }
+
+    fn rmdir(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEmpty) {
+        self.remove_entry(parent, name, true, reply);
+    }
+
+    fn rename(&self, _req: &Request, parent: INodeNo, name: &OsStr, newparent: INodeNo, newname: &OsStr, flags: RenameFlags, reply: ReplyEmpty) {
+        if self.read_only {
+            return reply.error(Errno::EROFS);
+        }
+        if flags.bits() != 0 {
+            return reply.error(Errno::EINVAL); // RENAME_NOREPLACE / EXCHANGE have no NFSv3 equivalent
+        }
+        let core = &self.core;
+        let (name, newname) = (name.as_bytes().to_vec(), newname.as_bytes().to_vec());
+        let to_dir = match core.handle(newparent.0) {
+            Ok(fh) => fh,
+            Err(e) => return reply.error(e),
+        };
+        let res = core.with_fh(parent.0, |from_dir| {
+            let args = RENAME3args {
+                from: diropargs3 { dir: from_dir, name: filename3::from(name.clone()) },
+                to: diropargs3 { dir: to_dir.clone(), name: filename3::from(newname.clone()) },
+            };
+            core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| c.rename(&args).await)
+        });
+        match res {
+            Ok(Nfs3Result::Ok(_)) => {
+                core.inodes.lock().unwrap().rename(parent.0, &name, newparent.0, &newname);
+                reply.ok();
+            }
+            Ok(Nfs3Result::Err((code, _))) => reply.error(errno(code)),
+            Err(e) => reply.error(e),
+        }
+    }
+
+    fn flush(&self, _req: &Request, _ino: INodeNo, _fh: FileHandle, _lock_owner: LockOwner, reply: ReplyEmpty) {
+        reply.ok(); // every WRITE is FILE_SYNC: nothing is pending
+    }
+
+    fn fsync(&self, _req: &Request, _ino: INodeNo, _fh: FileHandle, _datasync: bool, reply: ReplyEmpty) {
+        reply.ok();
+    }
+}
+
+impl PhoneFs {
+    /// REMOVE (a file) or RMDIR (an empty folder) `name` in `parent`.
+    fn remove_entry(&self, parent: INodeNo, name: &OsStr, dir: bool, reply: ReplyEmpty) {
+        if self.read_only {
+            return reply.error(Errno::EROFS);
+        }
+        let core = &self.core;
+        let name = name.as_bytes().to_vec();
+        let res = core.with_fh(parent.0, |d| {
+            let object = diropargs3 { dir: d, name: filename3::from(name.clone()) };
+            core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| {
+                // Both replies reduced to "done" or the status.
+                let status = if dir {
+                    c.rmdir(&RMDIR3args { object }).await.map(|r| match r {
+                        Nfs3Result::Ok(_) => None,
+                        Nfs3Result::Err((code, _)) => Some(code),
+                    })
+                } else {
+                    c.remove(&REMOVE3args { object }).await.map(|r| match r {
+                        Nfs3Result::Ok(_) => None,
+                        Nfs3Result::Err((code, _)) => Some(code),
+                    })
+                };
+                status.map(|s| match s {
+                    None => Nfs3Result::Ok(()),
+                    Some(code) => Nfs3Result::Err((code, ())),
+                })
+            })
+        });
+        match res {
+            Ok(Nfs3Result::Ok(())) => {
+                core.inodes.lock().unwrap().forget(parent.0, &name);
+                reply.ok();
+            }
+            Ok(Nfs3Result::Err((code, _))) => reply.error(errno(code)),
+            Err(e) => reply.error(e),
+        }
+    }
+}
+
+/// The errno for an NFS status.
+fn errno(code: nfsstat3) -> Errno {
+    match code {
+        nfsstat3::NFS3ERR_NOENT => Errno::ENOENT,
+        nfsstat3::NFS3ERR_EXIST => Errno::EEXIST,
+        nfsstat3::NFS3ERR_NOTEMPTY => Errno::ENOTEMPTY,
+        nfsstat3::NFS3ERR_NOTDIR => Errno::ENOTDIR,
+        nfsstat3::NFS3ERR_ISDIR => Errno::EISDIR,
+        nfsstat3::NFS3ERR_ACCES | nfsstat3::NFS3ERR_PERM => Errno::EACCES,
+        nfsstat3::NFS3ERR_ROFS => Errno::EROFS,
+        nfsstat3::NFS3ERR_NOSPC | nfsstat3::NFS3ERR_DQUOT => Errno::ENOSPC,
+        nfsstat3::NFS3ERR_NAMETOOLONG => Errno::ENAMETOOLONG,
+        nfsstat3::NFS3ERR_FBIG => Errno::EFBIG,
+        nfsstat3::NFS3ERR_STALE => Errno::ESTALE,
+        nfsstat3::NFS3ERR_INVAL => Errno::EINVAL,
+        _ => Errno::EIO,
     }
 }
 
@@ -812,7 +1094,7 @@ mod tests {
         let mp = base.join("mnt");
         prepare_mountpoint(&mp).unwrap();
         let (t2, mp2) = (target.clone(), mp.clone());
-        let mounted = std::thread::spawn(move || mount(client_id, Source::Fixed(t2), &target, &mp2));
+        let mounted = std::thread::spawn(move || mount(client_id, Source::Fixed(t2), &target, &mp2, true));
         let wait_for = |what: &str, f: &dyn Fn() -> bool| {
             let deadline = Instant::now() + Duration::from_secs(45);
             while !f() {

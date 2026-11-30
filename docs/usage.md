@@ -744,12 +744,13 @@ PipeWire camera node named "Phone Camera (Smart Connect)".
 
 ## Browsing the phone's files
 
-With `smartconnectd` running and the phone connected, mount the phone's storage as a read-only folder:
+With `smartconnectd` running and the phone connected, mount the phone's storage as a folder:
 
 ```sh
 smartconnect-files mount --mountpoint ~/Phone   # creates the folder if needed
-# in another terminal: browse and read
+# in another terminal: browse, read and write
 ls ~/Phone
+cp report.pdf ~/Phone/Download/
 # when done: Ctrl+C in the first terminal (or SIGTERM), or from another terminal:
 fusermount3 -u ~/Phone
 ```
@@ -758,8 +759,12 @@ fusermount3 -u ~/Phone
 SIGHUP unmount cleanly (lazily if a shell is still inside the folder). It uses the phone's own
 **File Station** protocol: it performs the `cmd=1001` handshake through the daemon, then speaks
 **NFSv3 over fingerprint-pinned mutual TLS** to the phone — no root, no adb. `smartconnect-files list`
-does the handshake and prints the export root without mounting. The mount is **read-only** for now;
-writing to the phone is not implemented yet. Needs `fuse3`
+does the handshake and prints the export root without mounting. The mount is **writable**: creating,
+overwriting, truncating, renaming and deleting files and making and removing folders all go to the
+phone (each write is committed on the phone before it returns). `--read-only` mounts it read-only.
+Owners and timestamps stay as the phone sets them, so `cp -p` can't keep the original times. Verified
+on a motorola edge 70 max. `smartconnect-files get --phone-path … --out FILE` and
+`smartconnect-files put --local FILE --phone-path …` copy one file without mounting. Needs `fuse3`
 installed. (For offline testing you can pass `--ip`/`--mount-port`/`--nfs-port`/`--fp` to skip the
 handshake.)
 
@@ -777,7 +782,7 @@ The **Files** page in the GTK app wraps the same helper, so you don't need a ter
 1. With the phone connected, open the **Files** page and press **Mount** on the storage card. The app
    creates the mount folder, starts `smartconnect-files mount` in the background and shows
    *Mounting…* while it handshakes with the phone.
-2. Once mounted the card shows a *Read-only* badge, **Open in Files** (opens the folder in your file
+2. Once mounted the card shows **Open in Files** (opens the folder in your file
    manager) and **Unmount** (runs `fusermount3 -u` and stops the helper). A **Quick folders** row
    gives one-click shortcuts to Camera, Screenshots, Downloads and Documents when those folders exist.
 3. If the phone isn't connected the **Mount** button is disabled; if the mount fails (for example the
@@ -938,8 +943,8 @@ PC (Save) works either way.
 
 ## Not supported
 
-- ❌ Writing to the other side's storage: the phone's storage is read-only on the PC, and the
-  phone can't create or change files in a shared PC folder (it can only delete them to the Trash).
+- ❌ The phone writing to a shared PC folder: it can't create or change files there (it can only
+  delete them to the Trash).
 - ❌ Non-image files on the clipboard.
 
 ## Command-line reference
@@ -1109,7 +1114,7 @@ smartconnect-files serve [--sharedir DIR] [--include-hidden] [--read-only] [--la
 |---|---|
 | `fingerprint` | Print the SHA-256 fingerprint of this PC's File Station TLS certificate (the `fp` sent in the `cmd=1001` handshake), creating the certificate on first use. |
 | `list` | Handshake with the phone through the daemon and print the export root (default path `/sdcard`). See [Browsing the phone's files](#browsing-the-phones-files). |
-| `mount` | Mount the phone's storage read-only at `--mountpoint` (required; the GTK app and the plugin pass `~/Phone` by default). Runs until Ctrl+C, SIGTERM or SIGHUP, or `fusermount3 -u DIR`. |
+| `mount` | Mount the phone's storage at `--mountpoint` (writable; `--read-only` for read-only) (required; the GTK app and the plugin pass `~/Phone` by default). Runs until Ctrl+C, SIGTERM or SIGHUP, or `fusermount3 -u DIR`. |
 | `serve` | Share `--sharedir` (default: your home folder) with the phone as an NFSv3-over-TLS server on `--port` (default 2049, all interfaces; open it in the [firewall](installation.md#firewall)). Hidden (dot) entries stay invisible unless `--include-hidden`; deleting from the phone moves files to the Trash unless `--read-only`. `--label` is the name the phone sees (default: the folder's name), `--ip` overrides the PC address sent to the phone. Runs until Ctrl-C or SIGTERM; meanwhile the phone lists this PC in Smart Connect's Files tab (`cap` `"206"`). Remembers the phone's certificate in `<state dir>/phone-fps`. See [Sharing a PC folder](#sharing-a-pc-folder-to-the-phone-phone-browses-the-pc). |
 | `-h`, `--help` | Usage. |
 
