@@ -327,9 +327,11 @@ Input in the mirror window:
 | `Ctrl+Alt+B` | Back |
 | `Ctrl+Alt+H` | Home |
 | `Ctrl+Alt+R` | Recents (app switcher) |
+| `Ctrl+Alt+S` | Super (the launcher in mobile desktop) |
 | Other keys (`Ctrl+C`/`V`/`A`, `Alt+Tab`, arrows, F-keys, …) | Sent as real key presses (PC scancodes, US layout) |
 
-Super combinations are usually taken by your compositor. Keyboard input only works when the video
+The Super key itself stays with your desktop (it isn't forwarded, so it no longer opens things on
+both); use `Ctrl+Alt+S` for the phone's. Keyboard input only works when the video
 window runs under XWayland: the viewer uses X11 automatically when `DISPLAY` is set, because
 GStreamer's native Wayland GL window gets no keyboard events.
 

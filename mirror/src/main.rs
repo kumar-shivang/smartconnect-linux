@@ -539,15 +539,10 @@ impl Session {
 
     fn on_key(&self, d: i64, key: &str, down: bool) {
         let sc = scancode(key);
-        // The Super (Windows) key is sent as a tap, never held: the desktop takes keyboard focus
-        // when it goes down, so the release never arrives and every later key would reach the
-        // phone as Super+key, which opens apps (OBSERVED in mobile desktop).
-        if let Some((code, flags @ E0)) = sc.filter(|c| matches!(c, (0x5B | 0x5C, E0))) {
-            if down {
-                for down in [true, false] {
-                    self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": down, "metaState": 0 }));
-                }
-            }
+        // The Super (Windows) key stays with the desktop: GNOME and others act on it even while this
+        // window has focus, so forwarding it made both the desktop and the phone react. The phone's
+        // Super is Ctrl+Alt+S instead (below).
+        if sc.is_some_and(|c| matches!(c, (0x5B | 0x5C, E0))) {
             return;
         }
         let (ctrl, alt, shift) = {
@@ -573,6 +568,20 @@ impl Session {
         if let Some(k) = phone_key {
             if down {
                 self.android_key(d, k);
+            }
+            return;
+        }
+        // Ctrl+Alt+S: the phone's Super key (opens the launcher in mobile desktop). Ctrl and Alt are
+        // released on the phone first, so it sees Super alone, not Ctrl+Alt+Super.
+        if matches!(key, "s" | "S") && ctrl && alt {
+            if down {
+                let held: Vec<(i64, i64)> = std::mem::take(&mut self.st.lock().unwrap().held_mods).into_iter().collect();
+                for (code, flags) in held {
+                    self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": false, "metaState": 0 }));
+                }
+                for down in [true, false] {
+                    self.d.input(3, json!({ "displayId": d, "flags": E0, "key": 0x5B, "down": down, "metaState": 0 }));
+                }
             }
             return;
         }
