@@ -33,6 +33,7 @@ security the phone offers, which limits what this project can change.
 | Direction | What | Protection |
 |---|---|---|
 | Inbound TCP 52020 (`--port`), **all interfaces** | TLS WebSocket for pairing, sessions (`/readyfor/`) and Connect-button triggers (`/readyfor/mdns`). | TLS 1.2/1.3 (rustls). A session needs a valid pairing token or a known phone id (see below). |
+| Inbound TCP 52020, fex routes (`/websocket`, `/download`) | The phone fetches files the PC offers it (clipboard images) over the same port. | TLS, the phone pins the daemon's certificate. Served only while an offer is open and only to an address that holds a live control session (Wi-Fi or USB cable); anything else is closed without a reply. |
 | mDNS adverts (`_readyformdns._tcp` and, for the cable, `_readyfor._tcp` via avahi; same TXT) | TXT records: this run's salted device id, the PC name (`--name`), the certificate fingerprint (hex), static type fields, a timestamp. | Public on the LAN by design. The fingerprint is stable, so the PC can be recognised on the network across restarts. |
 | Outbound TCP to the phone's discovery port | One sealed invite when reconnecting over Wi-Fi. | AES-256-GCM sealing with the per-pair key. The phone's TLS certificate is throwaway and isn't checked. |
 | Bluetooth LE (Connect wake) | The PC scans, connects to the phone as a GATT central, writes one sealed invite and disconnects. | The same AES-GCM sealing. The adapter's power state is never changed. |

@@ -18,6 +18,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Fixed
 
+- Images copied on the PC reach the phone again when it is connected by USB cable: the check that fex downloads come from the connected phone compared against its Wi-Fi address only, so a phone on the cable was always refused. It now accepts any address that holds a live session.
 - Cable mode no longer hangs on "Connecting" when the daemon's `_readyfor._tcp` registration gets stuck: the daemon publishes it afresh each time a phone's USB tethering link comes up.
 - The phone's address on a USB cable is no longer remembered as its Wi-Fi endpoint; the daemon kept dialing it there, where the phone doesn't listen.
 - Clipboard Linux → phone on GNOME: GNOME has no data-control protocol, so `wl-paste --watch` refused to run and copies on the PC never reached the phone. The daemon now follows the clipboard through Xwayland (XFixes) there; password-manager copies are still skipped.
