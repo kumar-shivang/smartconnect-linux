@@ -576,7 +576,9 @@ impl Session {
         // released on the phone first, so it sees Super alone, not Ctrl+Alt+Super.
         if matches!(key, "s" | "S") && ctrl && alt {
             if down {
-                let held: Vec<(i64, i64)> = std::mem::take(&mut self.st.lock().unwrap().held_mods).into_iter().collect();
+                // Release them on the phone only: they stay in `held_mods`, so pressing S again while
+                // still holding Ctrl+Alt is recognised again.
+                let held: Vec<(i64, i64)> = self.st.lock().unwrap().held_mods.iter().copied().collect();
                 for (code, flags) in held {
                     self.d.input(3, json!({ "displayId": d, "flags": flags, "key": code, "down": false, "metaState": 0 }));
                 }
