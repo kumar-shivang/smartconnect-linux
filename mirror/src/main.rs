@@ -184,8 +184,9 @@ struct SessState {
 }
 
 /// Jitterbuffer latency in ms. Measured over Wi-Fi on a phone stream: 100 ms gave about 110 keyframe
-/// requests a minute, 200-250 ms about 25-30, 500 ms about 1, and 1000 ms none, at the price of up to
-/// that much extra delay before the picture follows the phone.
+/// requests a minute, 200-250 ms about 25-30, 500 ms about 1, and 1000 ms none. It is a ceiling on how
+/// long a missing packet may hold the picture while its retransmission is awaited, not a delay added
+/// to every frame: with 1000 ms the first new frame still arrived about 155 ms after a scroll input.
 const DEFAULT_LATENCY_MS: u32 = 1000;
 
 /// `MIRROR_LATENCY=<ms>`: webrtcbin's jitterbuffer latency; unset or invalid uses `DEFAULT_LATENCY_MS`.
@@ -222,8 +223,8 @@ impl FrameLog {
         let safe: String = pkg.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '_' }).collect();
         let file = std::fs::File::create(dir.join(format!("frames-{safe}-lat{latency_ms}-{sid}.csv"))).ok()?;
         let mut out = std::io::BufWriter::new(file);
-        let unix = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let _ = writeln!(out, "# pkg={pkg} latency_ms={latency_ms} started_unix={unix}");
+        let unix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        let _ = writeln!(out, "# pkg={pkg} latency_ms={latency_ms} started_unix={} started_unix_ms={}", unix.as_secs(), unix.as_millis());
         let _ = writeln!(out, "t_ms,event,v1,v2,v3,v4,v5");
         Some(Arc::new(Self { t0: Instant::now(), out: Mutex::new(out) }))
     }

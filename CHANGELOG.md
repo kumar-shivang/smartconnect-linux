@@ -11,7 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 ### Added
 
 - `MIRROR_FRAMELOG=1` records every frame time and the loss, NACK, keyframe-request and ICE events of a mirror session as CSV in the cache folder, to measure and plot stalls.
-- The viewer's video jitterbuffer now waits up to 1000 ms (was 200) for a late or lost packet before asking the phone for a keyframe, which removed most picture drops over Wi-Fi at the cost of up to that much extra delay. `MIRROR_LATENCY=<ms>` changes it (500 is almost as smooth with half the delay).
+- The viewer's video jitterbuffer now waits up to 1000 ms (was 200) for a late or lost packet before asking the phone for a keyframe, which removed most picture drops over Wi-Fi. It is a ceiling on the wait for a missing packet, not a delay on every frame (input to first new frame stayed about 155 ms). `MIRROR_LATENCY=<ms>` changes it.
 - **Help & shortcuts** in the GTK app's device menu: the keys of phone windows (Esc, Ctrl+Alt+B/H/R/S, …) and tips for sending and receiving files, Share Hub and Recent on your phone.
 - Image files copied in a file manager are pasted on the phone like copied images. Other files can't use the clipboard (the phone doesn't fetch them).
 - **Recent on your phone** on the Apps page: the phone's Recents, to continue an app in its own window on the PC.

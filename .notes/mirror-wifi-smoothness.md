@@ -36,8 +36,13 @@ works (`nack-count` > 0), keyframe requests fire (`fir-count` > 0).
   virtual phone over Wi-Fi: 100 ms about 111 keyframe requests a minute, 250 ms about 29 (200 ms about 24
   from coarser stats), 500 ms about 1.2, 1000 ms 0 (a mix of scrolling and a 60 fps video). 200 and 250
   are within run-to-run noise. The gaps still left at 1000 ms happened with no loss, so they come from
-  the phone. The default is now 1000 ms (`DEFAULT_LATENCY_MS`) because the owner found a delay of up to a
-  second acceptable for daily use; 500 ms is nearly as smooth with half the delay.
+  the phone. The default is now 1000 ms (`DEFAULT_LATENCY_MS`).
+- The setting is a ceiling on how long a missing packet holds the picture, not a delay on every frame.
+  Checked by sending bursts of mouse-wheel notches to the phone's virtual display (static Contacts list)
+  and timing the first new frame in the frame log (`started_unix_ms` in its header gives the clock):
+  at 1000 ms, median 155 ms (78-213 ms, 13 usable trials of 36) from input to first arrived frame, shown
+  4-15 ms later. A failed repair can still freeze the picture for up to the ceiling, which at 1000 ms
+  never showed in the runs (0 keyframe requests).
 
 ## Not solved / open
 - The stream still tops out near 30 fps although the phone's settings say 60 (see the phone's cmd 34
