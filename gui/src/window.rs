@@ -23,6 +23,7 @@ use crate::messages::MessagesPage;
 use crate::sharehub::ShareHubPage;
 use crate::mirror::{Exit, Mirror};
 use crate::tray;
+use crate::webcam::{self, Notice};
 
 const SIGNAL_WORDS: [&str; 6] = ["None", "Very weak", "Weak", "Fair", "Good", "Excellent"];
 /// Adwaita's `network-{wireless,cellular}-signal-<x>-symbolic` names for levels 0–5.
@@ -176,6 +177,11 @@ struct PhonePage {
     cross_group: adw::PreferencesGroup,
     /// Opens the Cross Control page.
     cross: adw::ActionRow,
+    /// "Phone camera" notice: shown while the camera isn't a real /dev/video device that Chrome, Zoom
+    /// and Teams can list.
+    webcam_group: adw::PreferencesGroup,
+    webcam_row: adw::ActionRow,
+    webcam_button: gtk::Button,
 }
 
 /// The root "Smart Connect service isn't running" page.
@@ -433,6 +439,14 @@ impl PhonePage {
         cross.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         cross_group.add(&cross);
 
+        // ── Phone camera (virtual device setup) ────────────────────────────────
+        let webcam_group = adw::PreferencesGroup::builder().title("Phone camera").visible(false).build();
+        let webcam_row = adw::ActionRow::builder().title("Not visible in Chrome, Zoom or Teams yet").build();
+        webcam_row.add_prefix(&gtk::Image::from_icon_name("camera-web-symbolic"));
+        let webcam_button = gtk::Button::builder().label("Set up…").css_classes(["suggested-action"]).valign(gtk::Align::Center).build();
+        webcam_row.add_suffix(&webcam_button);
+        webcam_group.add(&webcam_row);
+
         // Nothing here expands vertically: the unread row and Cross Control sit right under the card.
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -446,6 +460,7 @@ impl PhonePage {
         column.append(&hero);
         column.append(&unread_card);
         column.append(&cross_group);
+        column.append(&webcam_group);
 
         let page = Self {
             thumb,
@@ -467,6 +482,9 @@ impl PhonePage {
             unread_label,
             cross_group,
             cross,
+            webcam_group,
+            webcam_row,
+            webcam_button,
         };
         (page, page_scroller(&column, 1400).upcast())
     }
@@ -733,6 +751,12 @@ impl Ui {
         self.phone.mirror.connect_clicked(move |_| {
             if let Some(ui) = weak.upgrade() {
                 ui.toggle_mirror();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.phone.webcam_button.connect_clicked(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.setup_webcam();
             }
         });
         let weak = Rc::downgrade(self);
@@ -1182,6 +1206,49 @@ impl Ui {
         }
     }
 
+    /// The "Phone camera" row: offers the one-time virtual-camera setup while the phone camera is not a
+    /// real /dev/video device. Hidden once it exists, or when no phone is paired.
+    fn refresh_webcam_notice(&self, paired: bool) {
+        let p = &self.phone;
+        let notice = if paired { webcam::notice() } else { Notice::Hidden };
+        p.webcam_group.set_visible(notice != Notice::Hidden);
+        p.webcam_button.set_visible(notice == Notice::Offer);
+        match notice {
+            Notice::Offer => p.webcam_row.set_subtitle(
+                "Those apps only list cameras that are real devices. Set up a virtual camera once, with your password, \
+                 and the phone's camera shows up in all of them.",
+            ),
+            Notice::NixOs => p.webcam_row.set_subtitle(
+                "NixOS loads kernel modules from the system configuration: enable the v4l2loopback module there \
+                 (see docs/nixos.md) and rebuild.",
+            ),
+            Notice::Hidden => {}
+        }
+    }
+
+    /// Runs `smartconnect-webcam --setup` off the UI thread; the desktop's own password dialog appears.
+    fn setup_webcam(self: &Rc<Self>) {
+        let button = &self.phone.webcam_button;
+        button.set_sensitive(false);
+        button.set_label("Waiting for permission…");
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(webcam::run_setup).await.unwrap_or_else(|_| Err("The setup thread failed.".to_owned()));
+            let Some(ui) = weak.upgrade() else { return };
+            ui.phone.webcam_button.set_sensitive(true);
+            ui.phone.webcam_button.set_label("Set up…");
+            match result {
+                Ok(()) => ui.toast("Phone camera set up. Stop and start the webcam once, then pick “Phone Camera” in your app."),
+                Err(text) => {
+                    let dialog = adw::AlertDialog::builder().heading("Phone camera setup").body(text).build();
+                    dialog.add_response("ok", "OK");
+                    dialog.present(Some(&ui.window));
+                }
+            }
+            ui.refresh_phone();
+        });
+    }
+
     fn refresh_phone(&self) {
         let mut st = self.state.borrow_mut();
         let busy = st.busy;
@@ -1211,6 +1278,7 @@ impl Ui {
         }
         drop(st);
         set_dimmed(&p.thumb, state != PhoneState::Connected);
+        self.refresh_webcam_notice(state != PhoneState::Unpaired);
 
         // Name and state line. A daemon restart forgets the name until the phone reconnects: use ours.
         let name = s.name.clone().filter(|n| !n.is_empty()).or_else(|| last.name.clone());

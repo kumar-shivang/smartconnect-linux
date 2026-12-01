@@ -33,7 +33,7 @@ use serde_json::{Value, json};
 use output::Output;
 use proto::Phone;
 
-const USAGE: &str = "usage: smartconnect-webcam [--start | --stop | --check | --test-pattern [SECONDS]
+const USAGE: &str = "usage: smartconnect-webcam [--start | --stop | --check | --setup [--dry-run] | --test-pattern [SECONDS]
                            | --switch-camera | --torch | --zoom N | --cameras]
                            [--output auto|v4l2|pipewire|none] [--device /dev/videoN] [--size WxH]
                            [--quality low|medium|high|max]
@@ -42,6 +42,10 @@ const USAGE: &str = "usage: smartconnect-webcam [--start | --stop | --check | --
   --answer           answer the phone's own request (its Webcam tile); smartconnectd runs this
   --stop             stop the running webcam session
   --check            show where frames would go and how to set up v4l2loopback
+  --setup            make the phone camera a real /dev/video device every app sees (Chrome, Zoom,
+                     Teams...): loads v4l2loopback and keeps it loaded at boot. Asks for permission
+                     with your desktop's admin prompt (pkexec; sudo in a terminal). --dry-run only
+                     shows what would run.
   --test-pattern [S] feed a test pattern to the output for S seconds (default 10), no phone needed
   --switch-camera    front <-> back camera        --torch     toggle the phone's light
   --zoom N           zoom level (0 = none)        --cameras   ask the phone for its camera state
@@ -647,7 +651,7 @@ fn run_session(answer_phone: bool, out: Output, size: (i32, i32), quality: proto
     }
     println!("output: {}", out.describe());
     if out == Output::PipeWire {
-        println!("(no v4l2loopback device; run with --check for the setup commands)");
+        println!("(no v4l2loopback device: browsers like Chrome won't see it; run `smartconnect-webcam --setup`)");
     }
     let mut s = if answer_phone {
         println!("answering the phone's webcam request");
@@ -723,6 +727,76 @@ fn test_pattern(out: Output, size: (i32, i32), secs: u64) -> Result<i32> {
     Ok(code)
 }
 
+/// Whether `name` is an executable in `$PATH`.
+fn in_path(name: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
+}
+
+/// `--setup`: make the phone camera a v4l2loopback device. Everything that can be decided without
+/// privileges is decided first; root is asked for (pkexec's password dialog, or sudo on a terminal)
+/// only for the one fixed script in `output::setup_script`.
+fn setup(dry_run: bool) -> i32 {
+    use output::SetupPlan as P;
+    match output::setup_plan(&output::SetupFacts::detect()) {
+        P::AlreadyDone => {
+            for (dev, label) in output::loopback_devices() {
+                println!("already set up: {} \"{label}\"", dev.display());
+            }
+            if running_pid().is_some() {
+                println!("a webcam session is running; stop it and start it again to use the device");
+            }
+            0
+        }
+        P::NixOs => {
+            println!("{}", output::NIXOS_HINT);
+            1
+        }
+        P::ModuleMissing => {
+            println!("{}", output::MODULE_MISSING_HINT);
+            1
+        }
+        P::LoadedElsewhere => {
+            println!("{}", output::LOADED_ELSEWHERE_HINT);
+            1
+        }
+        P::Ready => {
+            let script = output::setup_script();
+            if dry_run {
+                println!("would run as root (through pkexec, or sudo in a terminal):\n\n{script}");
+                return 0;
+            }
+            // SAFETY: isatty(3) only inspects a file descriptor.
+            let tty = unsafe { libc::isatty(0) } == 1;
+            let Some(argv) = output::privileged_argv(&script, in_path("pkexec"), in_path("sudo") && tty) else {
+                println!("neither pkexec nor an interactive sudo is available. Run this as root:\n\n{script}");
+                return 1;
+            };
+            println!("asking for permission to load v4l2loopback ({}) ...", argv[0]);
+            match std::process::Command::new(&argv[0]).args(&argv[1..]).status() {
+                Ok(s) if s.success() => {}
+                Ok(s) => {
+                    println!("setup did not finish ({s}). Nothing is half-done on purpose: it only loads a module and writes two small files.");
+                    return 1;
+                }
+                Err(e) => {
+                    println!("could not run {}: {e:#}", argv[0]);
+                    return 1;
+                }
+            }
+            for _ in 0..30 {
+                if let Some((dev, label)) = output::loopback_devices().into_iter().find(|(_, l)| l.contains(output::CARD_LABEL)) {
+                    println!("done: {} \"{label}\" exists now and will be loaded at every boot.", dev.display());
+                    println!("Start the webcam again (stop it first if it is running) and pick \"{label}\" in your app.");
+                    return 0;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            println!("the module loaded, but no \"{}\" device appeared. Check `dmesg | tail` for v4l2loopback.", output::CARD_LABEL);
+            1
+        }
+    }
+}
+
 fn check(out: &Output) -> i32 {
     println!("frames would go to: {}", out.describe());
     let devices = output::loopback_devices();
@@ -788,6 +862,7 @@ fn main() -> Result<()> {
     let mut kind = std::env::var("SMARTCONNECT_WEBCAM_OUTPUT").unwrap_or_else(|_| "auto".into());
     let mut device = std::env::var_os("SMARTCONNECT_WEBCAM_DEVICE").map(PathBuf::from);
     let mut size = (1280, 720);
+    let mut dry_run = false;
     let mut number: Option<i64> = None;
     let mut quality = configured_quality().unwrap_or(proto::Quality::High);
     let mut it = args.iter();
@@ -804,6 +879,7 @@ fn main() -> Result<()> {
                 println!("{USAGE}");
                 return Ok(());
             }
+            "--dry-run" => dry_run = true,
             m if m.starts_with("--") => mode = m.to_owned(),
             n => number = Some(n.parse().with_context(|| format!("unexpected argument {n:?}\n{USAGE}"))?),
         }
@@ -815,6 +891,7 @@ fn main() -> Result<()> {
         }
         "--stop" => stop_running()?,
         "--check" => check(&output::choose(&kind, device.as_deref())?),
+        "--setup" => setup(dry_run),
         "--test-pattern" => test_pattern(output::choose(&kind, device.as_deref())?, size, number.unwrap_or(10).max(1) as u64)?,
         "--switch-camera" | "--torch" | "--cameras" | "--zoom" => {
             let msg = match mode.as_str() {

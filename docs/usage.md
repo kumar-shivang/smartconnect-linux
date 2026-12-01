@@ -26,7 +26,7 @@ Status keys used on this page, the same as in the [README](../README.md#feature-
 | Front-end | What it can do |
 |---|---|
 | The Smart Connect app on the phone | Pair (scan the QR), Connect, Disconnect, and the tiles on the PC's device page (App streaming, Cross Control, PC lock, Hotspot, Webcam). Starting the PC's screen on the phone. |
-| GTK app (`smartconnect-gui`, **Smart Connect** in the app launcher) | A header **device menu** (left of the title) shows the connected device and holds *Pair new phone…*, *Preferences* (the *Start at login* switch) and *Connect/Disconnect*. A view switcher has five pages. *Phone*: a phone card (wallpaper, name, an inline battery / Wi-Fi / mobile / Bluetooth row, and **Mirror screen**), an unread-messages shortcut, and a Cross Control switch with an edge picker. While the phone is away the card keeps showing the last connected phone (dimmed last-known values, "last connected …") with a **Connect** button; with no phone paired it offers **Pair a phone**. If the Smart Connect service isn't running, the window says so, shows the last phone, and has a **Start service** button. *Apps*: a search box, Recent chips and an icon grid to stream single phone apps. *Display*: the phone as a second monitor or a copy of your screen (Layout / Experimental / Advanced groups). *Files*: mount the phone's storage, quick-folder shortcuts, and storage settings. *Notifications*: notifications grouped under *Today* with reply boxes, a ⋯ menu (*Open on phone*, *Dismiss*, *Mute app*) and per-app mute. Pairing opens in a dialog. In a narrow window the page switcher moves to the bottom. It also puts a [tray icon](#tray-icon-and-background-running) in the system tray and starts the daemon when you open it. |
+| GTK app (`smartconnect-gui`, **Smart Connect** in the app launcher) | A header **device menu** (left of the title) shows the connected device and holds *Pair new phone…*, *Preferences* (the *Start at login* switch) and *Connect/Disconnect*. A view switcher has five pages. *Phone*: a phone card (wallpaper, name, an inline battery / Wi-Fi / mobile / Bluetooth row, and **Mirror screen**), an unread-messages shortcut, a Cross Control switch with an edge picker, and, while the phone camera is not yet a real `/dev/video` device, a **Phone camera** notice with a **Set up…** button (see [Phone as a webcam](#phone-as-a-webcam)). While the phone is away the card keeps showing the last connected phone (dimmed last-known values, "last connected …") with a **Connect** button; with no phone paired it offers **Pair a phone**. If the Smart Connect service isn't running, the window says so, shows the last phone, and has a **Start service** button. *Apps*: a search box, Recent chips and an icon grid to stream single phone apps. *Display*: the phone as a second monitor or a copy of your screen (Layout / Experimental / Advanced groups). *Files*: mount the phone's storage, quick-folder shortcuts, and storage settings. *Notifications*: notifications grouped under *Today* with reply boxes, a ⋯ menu (*Open on phone*, *Dismiss*, *Mute app*) and per-app mute. Pairing opens in a dialog. In a narrow window the page switcher moves to the bottom. It also puts a [tray icon](#tray-icon-and-background-running) in the system tray and starts the daemon when you open it. |
 | Noctalia plugin | Bar pill with battery level. Panel with the phone card (wallpaper, battery, signal, unread count), Connect/Disconnect, the pairing QR, Mirror screen, Cross Control with an edge selector, Phone as display with an Extend/Duplicate switch, a Phone files tile (mount, open, unmount), and recent notifications with reply boxes and mute buttons. Settings for the display, the phone files and the muted apps. An [IPC target](#noctalia-ipc) for keybindings. |
 | CLI | `smartconnectd` with `status`, `subscribe`, `connect`, `disconnect` or `pair`, plus the helper programs. See the [reference](#command-line-reference). |
 | Your own scripts | The [control socket API](control-socket-api.md). |
@@ -725,11 +725,28 @@ PipeWire camera node named "Phone Camera (Smart Connect)".
 
   ```sh
   smartconnect-webcam --check            # where frames would go, and a GStreamer element check
+  smartconnect-webcam --setup            # make it a real /dev/video device every app sees (once)
   smartconnect-webcam --test-pattern 10  # 10 s of test pattern into the output, no phone needed
   smartconnect-webcam                    # start the phone camera; Ctrl+C or --stop ends it
   smartconnect-webcam --switch-camera    # also: --torch, --zoom N, --cameras
   ```
 
+- **Setup from the app:** while no "Phone Camera" device exists, the GTK app's **Phone** tab shows a
+  **Phone camera** notice ("Not visible in Chrome, Zoom or Teams yet") with a **Set up…** button. It runs
+  `smartconnect-webcam --setup` below; the desktop's password dialog appears, and the notice disappears
+  once the device exists. A failed or cancelled setup shows what the helper said. On NixOS the notice
+  explains the declarative module option and has no button.
+- **Setup for every app (`--setup`):** without a v4l2loopback device the camera is only a PipeWire
+  node, which Chrome and most apps do not list (Chrome needs
+  `chrome://flags/#enable-webrtc-pipewire-camera`). `smartconnect-webcam --setup` checks what is
+  there without privileges, then asks for permission with the desktop's admin prompt (`pkexec`; `sudo`
+  in a terminal when there is no `pkexec`) and runs one fixed script: it loads v4l2loopback with one
+  device labelled "Phone Camera" (`/dev/video10`) and keeps it loaded at every boot with its own files,
+  `/etc/modules-load.d/smartconnect-webcam.conf` and `/etc/modprobe.d/smartconnect-webcam.conf`. It
+  never touches a configuration you made yourself and never unloads a module that other programs use
+  (it tells you what to do instead). `--setup --dry-run` shows the script. On NixOS use the module
+  option instead ([NixOS](nixos.md)). Afterwards stop and start the webcam once: the helper picks its
+  output when a session starts.
 - **Quality:** the phone always sends 1280x720 at 30 fps in this mode; no command changes the
   resolution or frame rate, so 60 fps isn't possible. What the PC controls is the bitrate the phone
   may encode at: `--quality low|medium|high|max` (1.5, 4, 8 or 15 Mbit/s at most; default `high`).

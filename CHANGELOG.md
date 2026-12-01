@@ -10,6 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Added
 
+- The GTK app's Phone tab shows a **Phone camera** notice with a **Set up…** button while the phone camera is not a real `/dev/video` device, so Chrome, Zoom and Teams can't list it; the button runs the setup below and the notice goes away when it is done.
+- `smartconnect-webcam --setup` makes the phone camera a real `/dev/video10` device (v4l2loopback) that every app sees, Chrome included: it checks what is there without privileges, asks for permission with the desktop's admin prompt (`pkexec`, or `sudo` in a terminal), loads the module and keeps it loaded at boot with files of its own. `--dry-run` shows the script; it never unloads a module others use. The PipeWire fallback message now points to it.
 - `MIRROR_FRAMELOG=1` records every frame time and the loss, NACK, keyframe-request and ICE events of a mirror session as CSV in the cache folder, to measure and plot stalls.
 - The viewer's video jitterbuffer now waits up to 1000 ms (was 200) for a late or lost packet before asking the phone for a keyframe, which removed most picture drops over Wi-Fi. It is a ceiling on the wait for a missing packet, not a delay on every frame (input to first new frame stayed about 155 ms). `MIRROR_LATENCY=<ms>` changes it.
 - **Help & shortcuts** in the GTK app's device menu: the keys of phone windows (Esc, Ctrl+Alt+B/H/R/S, …) and tips for sending and receiving files, Share Hub and Recent on your phone.

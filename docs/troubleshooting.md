@@ -438,8 +438,12 @@ keys"; usually under *System → Keyboard → Physical keyboard* or *Accessibili
 - **No camera shows up in your app:** start the webcam first, then the app. Many apps only list
   cameras at startup, and with `exclusive_caps=1` the loopback device only shows as a camera while a
   session streams.
-- **Only PipeWire-aware apps see it:** no v4l2loopback device was found, so the helper offered a
-  PipeWire camera instead. Load v4l2loopback (see [Installation](installation.md#v4l2loopback-for-the-phone-as-a-webcam)).
+- **Only PipeWire-aware apps see it (Chrome, Zoom, Teams don't list it):** no v4l2loopback device
+  was found, so the helper offered a PipeWire camera instead. Click **Set up…** under
+  **Phone camera** on the GTK app's Phone tab, or run `smartconnect-webcam --setup` once (both ask for
+  permission with the desktop's admin prompt), then stop and start the webcam. Or load
+  v4l2loopback by hand (see [Installation](installation.md#v4l2loopback-for-the-phone-as-a-webcam)).
+  Chrome can also use the PipeWire camera with `chrome://flags/#enable-webrtc-pipewire-camera`.
 - **`smartconnect-webcam --check`** shows the chosen output and checks the GStreamer elements.
   `--test-pattern 10` tests the output without the phone.
 - **`--device /dev/videoN` is refused:** the helper only writes to virtual loopback devices, never

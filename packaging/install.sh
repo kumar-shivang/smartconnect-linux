@@ -335,6 +335,7 @@ ${C_SAY}Optional setup that needs root (not done by this script):${C_OFF}
 
   Phone as a webcam: v4l2loopback.
     sudo pacman -S --needed v4l2loopback-dkms linux-headers   # or your distribution's package
+    smartconnect-webcam --setup    # loads it and keeps it loaded at boot (asks for permission), or by hand:
     sudo modprobe v4l2loopback devices=1 video_nr=10 card_label="Phone Camera" exclusive_caps=1
     echo v4l2loopback | sudo tee /etc/modules-load.d/v4l2loopback.conf
     echo 'options v4l2loopback devices=1 video_nr=10 card_label="Phone Camera" exclusive_caps=1' | sudo tee /etc/modprobe.d/v4l2loopback.conf
