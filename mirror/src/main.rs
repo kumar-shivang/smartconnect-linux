@@ -28,6 +28,7 @@ mod actions;
 mod dnd;
 mod ice;
 mod icons;
+mod winicon;
 mod keys;
 mod resize;
 mod rotation;
@@ -280,6 +281,8 @@ struct Session {
     flip: Mutex<Option<gst::Element>>,
     /// The video window's X11 id once known, and the title last written to it.
     xwin: Mutex<Option<(u32, String)>>,
+    /// The window (and the title used as its class) that already has our icon and class.
+    styled: Mutex<Option<(u32, String)>>,
     /// The video window found by its title (sinks that don't expose a handle), once known.
     found_win: Mutex<Option<u32>>,
     frames: Arc<Mutex<FrameTimes>>,
@@ -341,6 +344,7 @@ impl Session {
             sink: Mutex::new(None),
             flip: Mutex::new(None),
             xwin: Mutex::new(None),
+            styled: Mutex::new(None),
             found_win: Mutex::new(None),
             frames: Arc::default(),
             framelog,
@@ -907,6 +911,7 @@ fn title_tags(title: &str) -> String {
 struct X11 {
     conn: x11rb::rust_connection::RustConnection,
     net_wm_name: u32,
+    net_wm_icon: u32,
     utf8: u32,
 }
 
@@ -915,7 +920,29 @@ impl X11 {
         use x11rb::protocol::xproto::ConnectionExt as _;
         let (conn, _) = x11rb::connect(None).ok()?;
         let atom = |n: &str| conn.intern_atom(false, n.as_bytes()).ok()?.reply().ok().map(|r| r.atom);
-        Some(X11 { net_wm_name: atom("_NET_WM_NAME")?, utf8: atom("UTF8_STRING")?, conn })
+        Some(X11 { net_wm_name: atom("_NET_WM_NAME")?, net_wm_icon: atom("_NET_WM_ICON")?, utf8: atom("UTF8_STRING")?, conn })
+    }
+
+    /// Sets the window's icon (`_NET_WM_ICON`: width, height, ARGB pixels) so the dock shows it.
+    fn set_icon(&self, win: u32, icon: &winicon::Icon) {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{AtomEnum, PropMode};
+        use x11rb::wrapper::ConnectionExt as _;
+        let _ = self.conn.change_property32(PropMode::REPLACE, win, self.net_wm_icon, AtomEnum::CARDINAL, &icon.property());
+        let _ = self.conn.flush();
+    }
+
+    /// Sets `WM_CLASS`. The sinks leave it at GStreamer's default, which desktops show as the
+    /// window's name; `class` is what they show instead (and they match it against app launchers, so
+    /// it must not be a bare app name a launcher could claim: ours always ends in "— Phone" or
+    /// "— Smart Connect").
+    fn set_class(&self, win: u32, instance: &str, class: &str) {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{AtomEnum, PropMode};
+        use x11rb::wrapper::ConnectionExt as _;
+        let value = format!("{instance}\0{class}\0");
+        let _ = self.conn.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, value.as_bytes());
+        let _ = self.conn.flush();
     }
 
     fn set_title(&self, win: u32, title: &str, first: bool) {
@@ -1052,6 +1079,26 @@ impl Session {
             x.resize_window(win, (h, w));
         }
         self.st.lock().unwrap().window_turned = want;
+    }
+
+    /// Gives the window its icon and class: the streamed app's own icon (or a drawn one for the
+    /// phone's views and for apps without one) instead of the sink's generic gear and "GStreamer".
+    /// Works for any sink, since the window is found by its title when the sink doesn't expose it.
+    fn sync_x11_icon(&self, x: &X11) {
+        let Some(win) = self.window_id(x) else { return };
+        let title = self.title.lock().unwrap().clone();
+        let mut styled = self.styled.lock().unwrap();
+        let (new_window, new_title) = match &*styled {
+            Some((w, t)) => (*w != win, *t != title),
+            None => (true, true),
+        };
+        if new_window {
+            x.set_icon(win, &winicon::icon_for(&self.pkg, &icons::icon_cache_dir()));
+        }
+        if new_window || new_title {
+            x.set_class(win, "smartconnect-mirror", &title);
+        }
+        *styled = Some((win, title));
     }
 
     /// Applies the current title to the X11 window (finds the window the first time).
@@ -1565,6 +1612,7 @@ impl Host {
         if let Some(x) = &self.x11 {
             for s in self.sessions.values() {
                 s.sync_x11_title(x);
+                s.sync_x11_icon(x);
                 s.sync_window_shape(x);
                 s.sync_key_focus(x);
             }
@@ -2005,6 +2053,28 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_and_class_are_written_to_a_real_x11_window() {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, WindowClass};
+        let Some(x) = X11::connect() else { return }; // no X display here: nothing to check
+        let root = x.conn.setup().roots[0].root;
+        let win = x.conn.generate_id().unwrap();
+        x.conn.create_window(0, win, root, 0, 0, 1, 1, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new()).unwrap();
+        let icon = winicon::icon_for("mirror", std::path::Path::new("/nonexistent"));
+        x.set_icon(win, &icon);
+        x.set_class(win, "smartconnect-mirror", "Phone — Smart Connect");
+        let prop = x.conn.get_property(false, win, x.net_wm_icon, AtomEnum::CARDINAL, 0, 1 << 20).unwrap().reply().unwrap();
+        let values: Vec<u32> = prop.value32().unwrap().collect();
+        assert_eq!(values[..2], [256, 256], "width and height come first");
+        assert_eq!(values.len(), 2 + 256 * 256);
+        assert_eq!(values[2..], icon.argb[..], "then the pixels, unchanged");
+        let class = x.conn.get_property(false, win, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64).unwrap().reply().unwrap();
+        assert_eq!(class.value, "smartconnect-mirror\0Phone — Smart Connect\0".as_bytes());
+        x.conn.destroy_window(win).unwrap();
+        x.conn.flush().unwrap();
+    }
 
     #[test]
     fn h264_only_keeps_h264_and_drops_orientation() {

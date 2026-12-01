@@ -22,7 +22,7 @@ pub fn icon_cache_dir() -> PathBuf {
 }
 
 /// A package name safe to use as a file name (it comes from the phone).
-fn safe_pkg(pkg: &str) -> bool {
+pub fn safe_pkg(pkg: &str) -> bool {
     !pkg.is_empty()
         && !pkg.starts_with('.')
         && pkg.len() <= 255

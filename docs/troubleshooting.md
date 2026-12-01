@@ -215,6 +215,13 @@ BLE peripheral.
 
 ## Mirroring and app streaming
 
+**The dock shows a gear icon and "GStreamer" for a stream window.** Update to a build with window
+icons (the viewer now sets the icon and class itself). If it still shows a gear: the window must be an
+X11 (XWayland) window, which the default sinks (`xvimagesink`, `glimagesink`) give; a native Wayland
+sink (`MIRROR_SINK=waylandsink`) has no X11 properties to set. An app shows its own icon once the phone
+has sent it with a stream invite or the icon download has run (see *App streaming*); until then it
+shows the Smart Connect icon.
+
 **The window never appears, and nothing is logged for about 15 s.** The phone gave up silently.
 Possible causes:
 

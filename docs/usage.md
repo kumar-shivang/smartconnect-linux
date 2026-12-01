@@ -355,6 +355,12 @@ page · 🟡 window resize
 Each phone app opens in its own Linux window, titled after the app (for example
 "Calculator — Phone"). On the phone, each streamed app runs on its own virtual display.
 
+The window carries the app's own icon in the dock and task switcher: the one the phone sends with the
+stream, or the one the icon download saved (`~/.cache/smartconnect-linux/app-icons/`). The phone's
+views (the whole-screen mirror, Mobile desktop and Virtual phone) and an app without an icon get
+icons drawn for Smart Connect. The icon and the window's class (its name in the dock) are set on
+the X11 window, so they apply to the viewer's default X11 windows, with any video sink.
+
 - **From the PC:**
 
   ```sh

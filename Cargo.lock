@@ -3002,6 +3002,7 @@ dependencies = [
  "gstreamer-sdp",
  "gstreamer-video",
  "gstreamer-webrtc",
+ "png",
  "serde_json",
  "x11rb",
 ]
