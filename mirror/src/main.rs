@@ -916,6 +916,7 @@ struct X11 {
     conn: x11rb::rust_connection::RustConnection,
     net_wm_name: u32,
     net_wm_icon: u32,
+    net_client_list: u32,
     utf8: u32,
 }
 
@@ -924,7 +925,13 @@ impl X11 {
         use x11rb::protocol::xproto::ConnectionExt as _;
         let (conn, _) = x11rb::connect(None).ok()?;
         let atom = |n: &str| conn.intern_atom(false, n.as_bytes()).ok()?.reply().ok().map(|r| r.atom);
-        Some(X11 { net_wm_name: atom("_NET_WM_NAME")?, net_wm_icon: atom("_NET_WM_ICON")?, utf8: atom("UTF8_STRING")?, conn })
+        Some(X11 {
+            net_wm_name: atom("_NET_WM_NAME")?,
+            net_wm_icon: atom("_NET_WM_ICON")?,
+            net_client_list: atom("_NET_CLIENT_LIST")?,
+            utf8: atom("UTF8_STRING")?,
+            conn,
+        })
     }
 
     /// Sets the window's icon (`_NET_WM_ICON`: width, height, ARGB pixels) so the dock shows it.
@@ -934,6 +941,13 @@ impl X11 {
         use x11rb::wrapper::ConnectionExt as _;
         let _ = self.conn.change_property32(PropMode::REPLACE, win, self.net_wm_icon, AtomEnum::CARDINAL, &icon.property());
         let _ = self.conn.flush();
+    }
+
+    /// The window's current `WM_CLASS` bytes (instance, NUL, class, NUL), if it has one.
+    fn class_of(&self, win: u32) -> Option<Vec<u8>> {
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+        let r = self.conn.get_property(false, win, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64).ok()?.reply().ok()?;
+        (!r.value.is_empty()).then_some(r.value)
     }
 
     /// Sets `WM_CLASS`. The sinks leave it at GStreamer's default, which desktops show as the
@@ -962,20 +976,33 @@ impl X11 {
         let _ = c.flush();
     }
 
+    /// Whether the window's name starts with `title`.
+    fn has_title(&self, win: u32, title: &str) -> bool {
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+        [self.net_wm_name, AtomEnum::WM_NAME.into()].into_iter().any(|prop| {
+            self.conn
+                .get_property(false, win, prop, AtomEnum::ANY, 0, 64)
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .is_some_and(|r| r.value.starts_with(title.as_bytes()))
+        })
+    }
+
     /// The top-level window titled `title` (the video sink's own window, however it was made).
     fn find_window(&self, title: &str) -> Option<u32> {
         use x11rb::connection::Connection as _;
         use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
-        let named = |win: u32| -> bool {
-            [self.net_wm_name, AtomEnum::WM_NAME.into()].into_iter().any(|prop| {
-                self.conn
-                    .get_property(false, win, prop, AtomEnum::ANY, 0, 64)
-                    .ok()
-                    .and_then(|c| c.reply().ok())
-                    .is_some_and(|r| r.value.starts_with(title.as_bytes()))
-            })
-        };
+        let named = |win: u32| self.has_title(win, title);
         let root = self.conn.setup().roots.first()?.root;
+        // A window manager that lists its client windows (`_NET_CLIENT_LIST`) lists only the windows
+        // the sink drew in, never its own frames (mutter gives a frame the same title, and for a
+        // moment it exists before the client is parented under it, so the tree search below can
+        // return the frame). With such a manager the answer is only ever from that list.
+        if let Some(list) = self.conn.get_property(false, root, self.net_client_list, AtomEnum::WINDOW, 0, 4096).ok().and_then(|c| c.reply().ok()) {
+            if list.type_ == u32::from(AtomEnum::WINDOW) {
+                return list.value32().and_then(|mut ws| ws.find(|w| named(*w)));
+            }
+        }
         let mut todo = vec![(root, 0u8)];
         // The window manager may wrap the sink's window in a frame with the same title: take the
         // innermost match, which is the one the sink draws in.
@@ -1113,12 +1140,19 @@ impl Session {
         if self.launcher.lock().unwrap().as_ref().is_some_and(|(t, _)| t.elapsed() < Duration::from_millis(1500)) {
             return;
         }
+        // The class is checked on every tick, not set once: a video sink writes its own class again
+        // whenever the window's title changes (its first string is the title), which would undo ours.
+        let wanted = format!("smartconnect-mirror\0{class}\0");
+        if x.class_of(win).as_deref() == Some(wanted.as_bytes()) {
+            return;
+        }
         let mut styled = self.styled.lock().unwrap();
         if *styled != Some(win) {
             x.set_icon(win, &winicon::icon_for(&self.pkg, &icons::icon_cache_dir()));
-            x.set_class(win, "smartconnect-mirror", &class);
-            *styled = Some(win);
         }
+        x.set_class(win, "smartconnect-mirror", &class);
+        println!("[{}] window {win:#x}: class set to {class}{}", self.sid, if styled.is_some() { " (the sink had changed it)" } else { "" });
+        *styled = Some(win);
     }
 
     /// Applies the current title to the X11 window (finds the window the first time).
@@ -2096,8 +2130,42 @@ mod tests {
         assert_eq!(values[2..], icon.argb[..], "then the pixels, unchanged");
         let class = x.conn.get_property(false, win, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64).unwrap().reply().unwrap();
         assert_eq!(class.value, "smartconnect-mirror\0Phone — Smart Connect\0".as_bytes());
+        assert_eq!(x.class_of(win).as_deref(), Some("smartconnect-mirror\0Phone — Smart Connect\0".as_bytes()), "class_of reads back what set_class wrote");
         x.conn.destroy_window(win).unwrap();
         x.conn.flush().unwrap();
+    }
+
+    #[test]
+    fn a_window_is_found_by_its_title_as_the_client_not_the_managers_frame() {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, PropMode, WindowClass};
+        use x11rb::wrapper::ConnectionExt as _;
+        let Some(x) = X11::connect() else { return }; // no X display here
+        let root = x.conn.setup().roots[0].root;
+        let has_list = x.conn.get_property(false, root, x.net_client_list, AtomEnum::WINDOW, 0, 1).unwrap().reply().unwrap().type_ == u32::from(AtomEnum::WINDOW);
+        if !has_list {
+            return; // a window manager without _NET_CLIENT_LIST: the tree search is used instead
+        }
+        let title = format!("sc-find-test-{}", std::process::id());
+        let win = x.conn.generate_id().unwrap();
+        x.conn.create_window(0, win, root, 0, 0, 80, 40, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new()).unwrap();
+        x.conn.change_property8(PropMode::REPLACE, win, x.net_wm_name, x.utf8, title.as_bytes()).unwrap();
+        x.conn.map_window(win).unwrap();
+        x.conn.flush().unwrap();
+        // The manager lists the window a moment after it is mapped.
+        let mut found = None;
+        for _ in 0..40 {
+            found = x.find_window(&title);
+            if found.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let _ = x.conn.destroy_window(win);
+        let _ = x.conn.flush();
+        if let Some(found) = found {
+            assert_eq!(found, win, "the client window itself, never a frame the manager made around it");
+        }
     }
 
     #[test]

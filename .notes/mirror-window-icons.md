@@ -30,6 +30,18 @@ icons, and an app without an icon gets the Smart Connect icon. Their names come 
 - Windows of one process that match nothing are grouped under one gear; once one matches, the rest join it. Test windows
   must therefore be separate processes.
 
+## Two things that broke the first real streams
+- **Mutter wraps a window in a frame with the same title.** The client window (what the sink draws in, and what the shell
+  tracks) is the frame's child. A title search that takes the deepest match can still return the frame for a moment, while the
+  client is not parented under it yet, and the answer was cached; the class then went to the frame and the shell never saw it.
+  `X11::find_window` now reads `_NET_CLIENT_LIST` (client windows only, never frames) when the manager sets it, and falls back
+  to the tree search only for managers without it. It also fixes resize and key-focus, which use the same lookup.
+- **Every window of the host process needs its own class.** The shell puts a window that matches no launcher under the
+  app of a sibling window of the same process that does match; so with WhatsApp matched, an unmatched YouTube window
+  also showed WhatsApp's icon. `sync_x11_icon` therefore sets each window's class, and re-checks it on every tick: the
+  sinks write their own class again when the title changes (the first string of their class is the title), which
+  would silently undo it. It logs `window <id>: class set to …` when it sets it (and "the sink had changed it" when it re-sets).
+
 ## Why
 The sinks leave `_NET_WM_ICON` unset and `WM_CLASS` at GStreamer's default, which the shell shows as the icon and name
 of a window it can't match to a launcher. The viewer's existing X11 code only ran for `glimagesink` (it needs the
@@ -40,6 +52,7 @@ the same name (a phone "Telegram" must not take the PC Telegram's icon).
 
 ## Verified / not verified
 Unit tests for decoding, lookup, the launcher text (including text from the phone), writing and pruning, and a test that writes
-the properties to a real X11 window and reads them back. Verified on screen with test windows on GNOME Shell 50 (Dash to Dock):
-launcher by file name, class changed after opening, absolute PNG icon. Not verified yet with a real stream; the Wayland-native sinks
-(no X11 class) are unsupported.
+the properties to a real X11 window and reads them back. Verified on screen on GNOME Shell 50 (Dash to Dock), first with test windows
+(launcher by file name, class changed after opening, absolute PNG icon) and then with real WhatsApp and YouTube streams open at the
+same time, each with its own icon and name. The Wayland-native sinks (no X11 class) are unsupported; KDE and others get
+`_NET_WM_ICON` but have not been looked at.
