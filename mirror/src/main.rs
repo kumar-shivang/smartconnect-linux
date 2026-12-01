@@ -179,6 +179,30 @@ struct SessState {
     rotation: i64,
     /// Whether the window currently has the shape of a quarter-turned picture.
     window_turned: bool,
+    /// Last time `log_stats` ran (MIRROR_STATS=1).
+    last_stats: Option<Instant>,
+}
+
+/// RTP header extension carrying the transport-wide sequence number (congestion feedback).
+const TWCC_URI: &str = "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
+
+/// Frame timestamps for MIRROR_STATS: when each frame left `h264parse` (arrived) and when its
+/// decoded picture left `videoflip` (about to be shown).
+#[derive(Default)]
+struct FrameTimes {
+    arrived: Vec<Instant>,
+    shown: Vec<Instant>,
+}
+
+/// "n=… fps=… gap p50/p95/max ms" for a list of timestamps.
+fn gap_summary(t: &[Instant], secs: f64) -> String {
+    let mut g: Vec<f64> = t.windows(2).map(|w| w[1].duration_since(w[0]).as_secs_f64() * 1000.0).collect();
+    if g.is_empty() {
+        return format!("n={} fps={:.1}", t.len(), t.len() as f64 / secs);
+    }
+    g.sort_by(|a, b| a.total_cmp(b));
+    let at = |q: f64| g[((g.len() - 1) as f64 * q) as usize];
+    format!("n={} fps={:.1} gap_ms p50={:.0} p95={:.0} max={:.0}", t.len(), t.len() as f64 / secs, at(0.5), at(0.95), g[g.len() - 1])
 }
 
 struct Session {
@@ -202,6 +226,8 @@ struct Session {
     xwin: Mutex<Option<(u32, String)>>,
     /// The video window found by its title (sinks that don't expose a handle), once known.
     found_win: Mutex<Option<u32>>,
+    frames: Arc<Mutex<FrameTimes>>,
+    queue: Mutex<Option<gst::Element>>,
 }
 
 /// What a new session is: the phone's ids for it plus how we show it.
@@ -221,6 +247,22 @@ impl Session {
         let pipeline = gst::Pipeline::with_name(&format!("session-{sid}"));
         let webrtc = gst::ElementFactory::make("webrtcbin").property_from_str("bundle-policy", "max-bundle").build()?;
         pipeline.add(&webrtc)?;
+        // Without this, webrtcbin's answer lists `transport-cc` feedback but no `a=extmap` for the
+        // transport-wide sequence number, so the phone's sender gets no bandwidth feedback and
+        // throttles its frame rate and bitrate. A pre-made receive transceiver whose codec
+        // preferences carry the extension makes webrtcbin accept it and send the feedback.
+        let video_prefs = gst::Caps::builder("application/x-rtp")
+            .field("media", "video")
+            .field("encoding-name", "H264")
+            .field("clock-rate", 90000i32)
+            .field("rtcp-fb-nack-pli", true)
+            .field("rtcp-fb-transport-cc", true)
+            .field("extmap-4", TWCC_URI)
+            .build();
+        let video: gst_webrtc::WebRTCRTPTransceiver =
+            webrtc.emit_by_name("add-transceiver", &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &video_prefs]);
+        // Ask for lost packets again (NACK) and answer with the RTX type the phone offers.
+        video.set_property("do-nack", true);
         let s = Arc::new(Session {
             sid,
             pkg,
@@ -238,6 +280,8 @@ impl Session {
             flip: Mutex::new(None),
             xwin: Mutex::new(None),
             found_win: Mutex::new(None),
+            frames: Arc::default(),
+            queue: Mutex::new(None),
         });
         {
             let w = Arc::downgrade(&s);
@@ -297,7 +341,7 @@ impl Session {
         }
         println!("[{}] video arriving: {:?}", self.sid, pad.current_caps().map(|c| c.to_string()));
         let desc = format!(
-            "queue ! rtph264depay ! h264parse ! {} ! videoconvert name=conv ! videoflip name=flip ! taginject name=tag ! {} name=sink sync=false",
+            "queue name=dq ! rtph264depay request-keyframe=true ! h264parse name=parse ! {} ! videoconvert name=conv ! videoflip name=flip ! taginject name=tag ! {} name=sink sync=false",
             pick_decoder(),
             pick_sink()
         );
@@ -307,6 +351,22 @@ impl Session {
         *self.tag.lock().unwrap() = Some(tag);
         *self.sink.lock().unwrap() = bin.by_name("sink");
         *self.flip.lock().unwrap() = bin.by_name("flip");
+        *self.queue.lock().unwrap() = bin.by_name("dq");
+        if std::env::var_os("MIRROR_STATS").is_some() {
+            let stamp = |el: &str, shown: bool| {
+                let frames = self.frames.clone();
+                if let Some(pad) = bin.by_name(el).and_then(|e| e.static_pad("src")) {
+                    pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                        let mut f = frames.lock().unwrap();
+                        let v = if shown { &mut f.shown } else { &mut f.arrived };
+                        v.push(Instant::now());
+                        gst::PadProbeReturn::Ok
+                    });
+                }
+            };
+            stamp("parse", false);
+            stamp("flip", true);
+        }
         {
             // A rotation reported before the video arrived applies from the first frame.
             let mut st = self.st.lock().unwrap();
@@ -679,6 +739,57 @@ impl Session {
     }
 
     /// Window closed (the sink posts an error), stream ended, or ICE down for > 5 s.
+    /// MIRROR_STATS=1: every 2 s print the receive-side numbers that tell loss, jitter and
+    /// retransmission trouble apart (inbound RTP of the video track, and the ICE pair in use).
+    fn log_stats(self: &Arc<Self>) {
+        if std::env::var_os("MIRROR_STATS").is_none() {
+            return;
+        }
+        {
+            let mut st = self.st.lock().unwrap();
+            if st.last_stats.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+                return;
+            }
+            st.last_stats = Some(Instant::now());
+        }
+        let sid = self.sid;
+        {
+            let f = std::mem::take(&mut *self.frames.lock().unwrap());
+            if !f.arrived.is_empty() || !f.shown.is_empty() {
+                let q = self.queue.lock().unwrap().as_ref().map(|q| {
+                    format!(
+                        " queue={}buf/{}ms",
+                        q.property::<u32>("current-level-buffers"),
+                        q.property::<u64>("current-level-time") / 1_000_000
+                    )
+                });
+                println!("[{sid}] frames arrived: {} | shown: {}{}", gap_summary(&f.arrived, 2.0), gap_summary(&f.shown, 2.0), q.unwrap_or_default());
+            }
+        }
+        let p = gst::Promise::with_change_func(move |reply| {
+            let Ok(Some(stats)) = reply else { return };
+            for (_, v) in stats.iter() {
+                let Ok(st) = v.get::<gst::Structure>() else { continue };
+                let kind = st.value("type").ok().and_then(|t| t.serialize().ok()).map(|t| t.to_string()).unwrap_or_default();
+                let fields: &[&str] = if kind.contains("inbound-rtp") {
+                    &["packets-received", "packets-lost", "jitter", "bytes-received", "nack-count", "pli-count", "fir-count", "framerate"]
+                } else if kind.contains("candidate-pair") {
+                    &["current-round-trip-time", "available-incoming-bitrate"]
+                } else {
+                    continue;
+                };
+                let parts: Vec<String> = fields
+                    .iter()
+                    .filter_map(|f| st.value(*f).ok().and_then(|x| x.serialize().ok()).map(|x| format!("{f}={x}")))
+                    .collect();
+                if !parts.is_empty() {
+                    println!("[{sid}] stats {}: {}", if kind.contains("inbound") { "inbound" } else { "ice-pair" }, parts.join(" "));
+                }
+            }
+        });
+        self.webrtc.emit_by_name::<()>("get-stats", &[&None::<gst::Pad>, &p]);
+    }
+
     fn poll_dead(&self) -> Option<String> {
         if let Some(bus) = self.pipeline.bus() {
             while let Some(msg) = bus.pop() {
@@ -1356,6 +1467,9 @@ impl Host {
         for (sid, why) in done {
             self.close_session(sid, why, true);
         }
+        for s in self.sessions.values() {
+            s.log_stats();
+        }
         if let Some(x) = &self.x11 {
             for s in self.sessions.values() {
                 s.sync_x11_title(x);
@@ -1449,7 +1563,8 @@ fn start_req_for(pkg: &str, cmp: Option<&str>, apps: &Value) -> StartReq {
     }
 }
 
-/// Keep only H.264 payload types (the phone lists H.265 first, which we don't decode yet).
+/// Keep only H.264 payload types and their RTX repair types (the phone lists H.265 first, which we
+/// don't decode yet; RTX is what lets lost packets be resent after a NACK).
 fn h264_only(sdp: &str) -> String {
     let lines: Vec<&str> = sdp.split("\r\n").flat_map(|l| l.split('\n')).collect();
     let h264: Vec<String> = lines
@@ -1462,6 +1577,17 @@ fn h264_only(sdp: &str) -> String {
         eprintln!("offer has no H.264; leaving codecs as offered");
         return sdp.to_owned();
     }
+    // The retransmission (RTX) payload types that repair a kept H.264 type (`a=fmtp:<rtx> apt=<h264>`).
+    let rtx: Vec<String> = lines
+        .iter()
+        .filter_map(|l| l.strip_prefix("a=fmtp:"))
+        .filter_map(|r| {
+            let (pt, params) = r.split_once(' ')?;
+            let apt = params.split(';').find_map(|p| p.trim().strip_prefix("apt="))?;
+            h264.iter().any(|h| h == apt).then(|| pt.to_owned())
+        })
+        .collect();
+    let kept: Vec<String> = h264.iter().chain(rtx.iter()).cloned().collect();
     let pt_of = |l: &str| -> Option<String> {
         ["a=rtpmap:", "a=fmtp:", "a=rtcp-fb:"]
             .iter()
@@ -1476,10 +1602,10 @@ fn h264_only(sdp: &str) -> String {
         }
         if l.starts_with("m=video") {
             let parts: Vec<&str> = l.split(' ').collect();
-            let keep: Vec<&str> = parts[3..].iter().copied().filter(|pt| h264.iter().any(|h| h == pt)).collect();
+            let keep: Vec<&str> = parts[3..].iter().copied().filter(|pt| kept.iter().any(|h| h == pt)).collect();
             out.push(format!("{} {}", parts[..3].join(" "), keep.join(" ")));
         } else if let Some(pt) = pt_of(l) {
-            if h264.contains(&pt) {
+            if kept.contains(&pt) {
                 out.push(l.to_owned());
             }
         } else {
@@ -1790,15 +1916,19 @@ mod tests {
 
     #[test]
     fn h264_only_keeps_h264_and_drops_orientation() {
-        let offer = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 98 102\r\na=mid:0\r\n\
+        let offer = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 98 102 103\r\na=mid:0\r\n\
                      a=extmap:3 urn:3gpp:video-orientation\r\n\
                      a=rtpmap:96 H265/90000\r\na=rtcp-fb:96 nack\r\n\
                      a=rtpmap:98 H264/90000\r\na=fmtp:98 profile-level-id=42e01f\r\n\
-                     a=rtpmap:102 rtx/90000\r\na=fmtp:102 apt=96";
+                     a=rtpmap:102 rtx/90000\r\na=fmtp:102 apt=96\r\n\
+                     a=rtpmap:103 rtx/90000\r\na=fmtp:103 apt=98";
         let out = h264_only(offer);
-        assert!(out.contains("m=video 9 UDP/TLS/RTP/SAVPF 98"));
+        assert!(out.contains("m=video 9 UDP/TLS/RTP/SAVPF 98 103"));
         assert!(out.contains("a=rtpmap:98 H264/90000") && out.contains("a=fmtp:98 profile-level-id=42e01f"));
-        assert!(!out.contains("H265") && !out.contains("rtx") && !out.contains("video-orientation"));
+        assert!(!out.contains("H265") && !out.contains("video-orientation"));
+        // Only the RTX type repairing H.264 stays; the one repairing H.265 goes with it.
+        assert!(out.contains("a=rtpmap:103 rtx/90000") && out.contains("a=fmtp:103 apt=98"));
+        assert!(!out.contains("a=rtpmap:102") && !out.contains("apt=96"));
         assert!(out.contains("a=mid:0"));
     }
 

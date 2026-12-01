@@ -237,6 +237,7 @@ Other problems:
 | Symptom | Fix |
 |---|---|
 | `could not attach the decoder` or a black window | The H.264 decoder is missing or broken. Check `gst-inspect-1.0 --exists vah264dec` and `avdec_h264`. A broken VA-API driver can be bypassed with `MIRROR_DECODER=avdec_h264`. |
+| Choppy or laggy picture over Wi-Fi | Run the viewer with `MIRROR_STATS=1` and read its log. If "frames arrived" shows uneven gaps (or a few fps) while "shown" matches it and the queue stays at 0, the phone is sending slowly: look at packet loss and the `nack-count`/`fir-count` counters (lost packets should be resent and a keyframe requested). If the queue grows or "shown" is slower than "arrived", the PC's decoder or sink is the bottleneck (try `MIRROR_DECODER`/`MIRROR_SINK`). |
 | `offer has no H.264; leaving codecs as offered` | The phone offered no H.264 stream. The viewer can only decode H.264. Please report your phone model. |
 | Mouse works, keyboard doesn't | The window isn't running through XWayland. Make sure `DISPLAY` is set where the viewer runs (on niri, install `xwayland-satellite`), and don't set `MIRROR_GL_WAYLAND`. |
 | The window closes with `ICE down > 5 s` | Phone and PC lost each other on the network (Wi-Fi roaming, sleep). Start it again. |

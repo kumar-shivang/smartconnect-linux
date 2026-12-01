@@ -1024,6 +1024,7 @@ smartconnect-mirror [--host [--resize] | --desktop | --app PKG [CMP] | --list-ap
 | `SMARTCONNECT_ICE_ADDRESSES` | Local addresses offered to the phone for the video: comma-separated IPs and IPv4 CIDRs (`192.168.1.20,10.0.0.0/8`), or `all`. Default: the daemon's `pcAddress`, else private IPv4 addresses on non-virtual interfaces. |
 | `MIRROR_DECODER` | GStreamer H.264 decoder element. Default `vah264dec` if available, else `avdec_h264`. |
 | `MIRROR_SINK` | Video sink. Default `glimagesink` if available, else `autovideosink`. |
+| `MIRROR_STATS` | Set to any value to log, every 2 s per session, the frames that arrived and were shown (count, fps, p50/p95/max gap in ms), the decode queue depth, and the inbound RTP counters (packets received and lost, jitter, NACK, PLI and FIR counts). Off by default. |
 | `MIRROR_GL_WAYLAND=1` | Keep GStreamer's native Wayland GL window instead of X11/XWayland (no keyboard input). |
 | `GST_GL_WINDOW` | Respected if you set it. Otherwise the viewer sets `x11` when `DISPLAY` exists. |
 

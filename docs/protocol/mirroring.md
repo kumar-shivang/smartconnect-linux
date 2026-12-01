@@ -201,6 +201,8 @@ session of the PC.
 | Roles | The phone offers; the PC answers. In a capture of the Windows app the PC is ICE-controlled and the DTLS client, as expected for an answerer with `a=setup:active`. | OBSERVED |
 | ICE | No STUN or TURN servers, host candidates only, TCP candidates disabled, continual gathering. The phone binds a random UDP port in 50000-59999. | OBSERVED (code) |
 | Bundling | max-bundle, rtcp-mux required, Unified Plan, ECDSA DTLS certificate | OBSERVED (code) |
+| Congestion feedback | The phone offers `transport-cc` (with the transport-wide-cc header extension, `extmap` 4), `goog-remb`, `nack`, `ccm fir`, `nack pli` and an RTX type per codec. The answer must carry the transport-wide-cc `a=extmap` line, or the phone gets no bandwidth feedback. | OBSERVED on a device |
+| Loss repair | Keep the RTX payload type whose `apt=` is the answered H.264 type and answer with `nack`; the phone resends lost packets. After loss that cannot be repaired the receiver should ask for a keyframe (PLI/FIR); the phone answers with one. | OBSERVED on a device |
 | Media | One send-only video track. No audio in a mirror. No data channel on a LAN connection. | OBSERVED |
 | Codecs | The phone's hardware encoders: H.265 is listed first when its (default-on) H.265 preference is set, followed by H.264. Answer with H.264 only unless you decode H.265. | OBSERVED on a device |
 | Candidates | The phone holds back its own candidates until it has the answer, then sends them. | OBSERVED |
@@ -264,6 +266,7 @@ Each of these caused a silent failure on a real device:
 6. **Heartbeat in time,** or the phone drops the stream after 35 s.
 7. **Service 1 `cmd 31` and service 16 `cmd 14` need no reply.** This project echoes them back with
    `reply: 1`, which the phone ignores.
+8. **Answer the congestion-control extension, not only the feedback type.** With GStreamer's `webrtcbin`, an answer to this offer lists `a=rtcp-fb:… transport-cc` but no `a=extmap` unless the video transceiver is created first (`add-transceiver`, receive-only) with codec-preferences caps containing `extmap-4` set to the transport-wide-cc URI. Without it the phone's sender never gets bandwidth feedback: over Wi-Fi a measured stream dropped from 30 fps to 2-3 fps with gaps of about 500 ms, with an idle PC and low RTP jitter. Also keep the RTX type (below) and set `do-nack` on the transceiver, or lost packets are never resent. Filtering the offer to H.264 must therefore keep RTX types whose `apt` points at H.264.
 
 Implementation notes for GStreamer: `webrtcbin` works as the answerer when the offer and answer are
 handled synchronously; an explicit `rtph264depay ! h264parse ! <decoder>` chain is more reliable
