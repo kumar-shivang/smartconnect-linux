@@ -222,7 +222,10 @@ that the launcher file exists for the app, and that the window is an X11 (XWayla
 default sinks (`xvimagesink`, `glimagesink`) give; a native Wayland sink (`MIRROR_SINK=waylandsink`)
 has no X11 class to set. The first window of an app can show the gear for a second until the shell has
 read the new launcher. An app shows its own icon once the phone has sent it with a stream invite or the
-icon download has run; until then it shows the Smart Connect icon. A launcher you don't want can simply
+icon download has run; until then it shows the Smart Connect icon. On KDE Plasma the task manager matches the window through `_KDE_NET_WM_DESKTOP_FILE` (set to the
+launcher's name) and falls back to the window's own icon; `xprop -id <window> _KDE_NET_WM_DESKTOP_FILE
+_NET_WM_ICON` shows what the viewer set, and `kbuildsycoca6` rebuilds Plasma's launcher cache if a
+new launcher is not noticed. A launcher you don't want can simply
 be deleted; it is written again the next time the app streams. GNOME ignores a launcher whose
 `Exec=` program it cannot find (its `$PATH` has no `~/.local/bin`), so the viewer writes the
 absolute path to its own program; if you moved or reinstalled the program and an icon turns into a gear,

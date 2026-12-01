@@ -241,6 +241,10 @@ impl FrameLog {
 }
 
 /// RTP header extension carrying the transport-wide sequence number (congestion feedback).
+/// How long after a session starts the window lookup may fall back from `_NET_CLIENT_LIST` to searching
+/// the window tree (which can return a window manager's frame instead of the window itself).
+const TREE_SEARCH_AFTER: Duration = Duration::from_secs(8);
+
 const TWCC_URI: &str = "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
 
 /// Frame timestamps for MIRROR_STATS: when each frame left `h264parse` (arrived) and when its
@@ -281,6 +285,8 @@ struct Session {
     flip: Mutex<Option<gst::Element>>,
     /// The video window's X11 id once known, and the title last written to it.
     xwin: Mutex<Option<(u32, String)>>,
+    /// When the session was created (see `TREE_SEARCH_AFTER`).
+    started: Instant,
     /// The window that already has our icon and class.
     styled: Mutex<Option<u32>>,
     /// When this stream's launcher file was first written, and the name it carries (rewritten when the
@@ -347,6 +353,7 @@ impl Session {
             sink: Mutex::new(None),
             flip: Mutex::new(None),
             xwin: Mutex::new(None),
+            started: Instant::now(),
             styled: Mutex::new(None),
             launcher: Mutex::new(None),
             found_win: Mutex::new(None),
@@ -917,6 +924,10 @@ struct X11 {
     net_wm_name: u32,
     net_wm_icon: u32,
     net_client_list: u32,
+    /// `_KDE_NET_WM_DESKTOP_FILE`: the launcher a window belongs to, which KWin and Plasma's task manager read.
+    kde_desktop_file: u32,
+    /// `_GTK_APPLICATION_ID`: the same for GNOME Shell, which tries it before the window's class.
+    gtk_app_id: u32,
     utf8: u32,
 }
 
@@ -929,6 +940,8 @@ impl X11 {
             net_wm_name: atom("_NET_WM_NAME")?,
             net_wm_icon: atom("_NET_WM_ICON")?,
             net_client_list: atom("_NET_CLIENT_LIST")?,
+            kde_desktop_file: atom("_KDE_NET_WM_DESKTOP_FILE")?,
+            gtk_app_id: atom("_GTK_APPLICATION_ID")?,
             utf8: atom("UTF8_STRING")?,
             conn,
         })
@@ -940,6 +953,19 @@ impl X11 {
         use x11rb::protocol::xproto::{AtomEnum, PropMode};
         use x11rb::wrapper::ConnectionExt as _;
         let _ = self.conn.change_property32(PropMode::REPLACE, win, self.net_wm_icon, AtomEnum::CARDINAL, &icon.property());
+        let _ = self.conn.flush();
+    }
+
+    /// Names the launcher (`<id>.desktop`) the window belongs to, for the desktops that read it from the
+    /// window: Plasma (`_KDE_NET_WM_DESKTOP_FILE`) and GNOME (`_GTK_APPLICATION_ID`) match the window to
+    /// that launcher first, before they try its class.
+    fn set_app_id(&self, win: u32, id: &str) {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::PropMode;
+        use x11rb::wrapper::ConnectionExt as _;
+        for atom in [self.kde_desktop_file, self.gtk_app_id] {
+            let _ = self.conn.change_property8(PropMode::REPLACE, win, atom, self.utf8, id.as_bytes());
+        }
         let _ = self.conn.flush();
     }
 
@@ -989,7 +1015,7 @@ impl X11 {
     }
 
     /// The top-level window titled `title` (the video sink's own window, however it was made).
-    fn find_window(&self, title: &str) -> Option<u32> {
+    fn find_window(&self, title: &str, allow_tree_search: bool) -> Option<u32> {
         use x11rb::connection::Connection as _;
         use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
         let named = |win: u32| self.has_title(win, title);
@@ -1000,7 +1026,13 @@ impl X11 {
         // return the frame). With such a manager the answer is only ever from that list.
         if let Some(list) = self.conn.get_property(false, root, self.net_client_list, AtomEnum::WINDOW, 0, 4096).ok().and_then(|c| c.reply().ok()) {
             if list.type_ == u32::from(AtomEnum::WINDOW) {
-                return list.value32().and_then(|mut ws| ws.find(|w| named(*w)));
+                let listed = list.value32().and_then(|mut ws| ws.find(|w| named(*w)));
+                // A manager that lists its clients but never lists this window (an unmanaged or
+                // unusual window) must not leave it unfindable for good: after a grace period, which
+                // is far longer than a window needs to be listed, the tree search below decides.
+                if listed.is_some() || !allow_tree_search {
+                    return listed;
+                }
             }
         }
         let mut todo = vec![(root, 0u8)];
@@ -1084,7 +1116,7 @@ impl Session {
             return Some(win);
         }
         self.sink.lock().unwrap().as_ref()?;
-        let win = x.find_window(&self.title.lock().unwrap())?;
+        let win = x.find_window(&self.title.lock().unwrap(), self.started.elapsed() > TREE_SEARCH_AFTER)?;
         *self.found_win.lock().unwrap() = Some(win);
         Some(win)
     }
@@ -1154,6 +1186,7 @@ impl Session {
             x.set_icon(win, &winicon::icon_for(&self.pkg, &icons::icon_cache_dir()));
         }
         x.set_class(win, "smartconnect-mirror", &class);
+        x.set_app_id(win, &class);
         println!("[{}] window {win:#x}: class set to {class}{}", self.sid, if styled.is_some() { " (the sink had changed it)" } else { "" });
         *styled = Some(win);
     }
@@ -2134,6 +2167,11 @@ mod tests {
         let class = x.conn.get_property(false, win, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64).unwrap().reply().unwrap();
         assert_eq!(class.value, "smartconnect-mirror\0Phone — Smart Connect\0".as_bytes());
         assert_eq!(x.class_of(win).as_deref(), Some("smartconnect-mirror\0Phone — Smart Connect\0".as_bytes()), "class_of reads back what set_class wrote");
+        x.set_app_id(win, "smartconnect.stream.mirror");
+        for (name, atom) in [("_KDE_NET_WM_DESKTOP_FILE", x.kde_desktop_file), ("_GTK_APPLICATION_ID", x.gtk_app_id)] {
+            let r = x.conn.get_property(false, win, atom, x.utf8, 0, 64).unwrap().reply().unwrap();
+            assert_eq!(r.value, b"smartconnect.stream.mirror", "{name} names the launcher");
+        }
         x.conn.destroy_window(win).unwrap();
         x.conn.flush().unwrap();
     }
@@ -2158,7 +2196,7 @@ mod tests {
         // The manager lists the window a moment after it is mapped.
         let mut found = None;
         for _ in 0..40 {
-            found = x.find_window(&title);
+            found = x.find_window(&title, true);
             if found.is_some() {
                 break;
             }

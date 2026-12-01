@@ -369,6 +369,11 @@ start its stream from there (`smartconnect-mirror --app <package>`; the Virtual 
 the Smart Connect app). A launcher not used for three months is removed when the stream host starts.
 This applies to the viewer's X11 windows, with any video sink.
 
+The window also names its launcher in `_KDE_NET_WM_DESKTOP_FILE` (which KWin and Plasma's task manager
+match to a launcher first) and `_GTK_APPLICATION_ID` (which GNOME Shell tries before the class), and
+carries `_NET_WM_ICON` for desktops that show it. Verified on GNOME Shell; KDE Plasma has not been tried
+here, so its behaviour comes from how Plasma matches windows to launchers.
+
 - **From the PC:**
 
   ```sh

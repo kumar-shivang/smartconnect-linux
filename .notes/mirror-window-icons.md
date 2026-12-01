@@ -51,6 +51,16 @@ do not match", and after an update replaced the binary while the host ran, `curr
 into gears. `winicon::program_path` cleans the " (deleted)" suffix, falls back to the program on `$PATH` (as an absolute path), and
 never returns a bare name; when nothing is found no launcher is written (and the viewer logs it).
 
+## Other desktops (KDE, and a window manager that does not list the window)
+- Besides the class, `X11::set_app_id` writes `_KDE_NET_WM_DESKTOP_FILE` (Plasma's task manager matches a window to the launcher named
+  there before it tries anything else) and `_GTK_APPLICATION_ID` (GNOME Shell's first strategy) with the launcher's name, and
+  `_NET_WM_ICON` is still set. Written from how Plasma matches windows; not tried on KDE (there is none here). The launcher goes
+  in `~/.local/share/applications` for both desktops.
+- `find_window` reads `_NET_CLIENT_LIST` only for the first 8 s of a session (`TREE_SEARCH_AFTER`), then also falls back to the
+  tree search: a manager that publishes the list but never lists this window would otherwise leave the window unfindable forever, which
+  would also break resize and key focus (they use the same lookup). Within the first seconds the list alone decides, so a manager's
+  frame can't be picked.
+
 ## Why
 The sinks leave `_NET_WM_ICON` unset and `WM_CLASS` at GStreamer's default, which the shell shows as the icon and name
 of a window it can't match to a launcher. The viewer's existing X11 code only ran for `glimagesink` (it needs the
