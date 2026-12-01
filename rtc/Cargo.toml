@@ -1,0 +1,13 @@
+[package]
+name = "smartconnect-rtc"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "The answering side of the phone's H.264 WebRTC video, shared by the stream viewer and the webcam helper"
+
+[dependencies]
+gst = { package = "gstreamer", version = "0.24" }
+gst-webrtc = { package = "gstreamer-webrtc", version = "0.24" }
+
+[dev-dependencies]
+gst-sdp = { package = "gstreamer-sdp", version = "0.24" }

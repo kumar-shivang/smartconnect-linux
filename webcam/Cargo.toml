@@ -12,3 +12,4 @@ gst-webrtc = { package = "gstreamer-webrtc", version = "0.24" }
 gst-sdp = { package = "gstreamer-sdp", version = "0.24" }
 libc = "0.2"
 serde_json = "1"
+smartconnect-rtc = { path = "../rtc" }

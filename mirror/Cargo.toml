@@ -16,3 +16,4 @@ serde_json = "1"
 gst-gl = { package = "gstreamer-gl", version = "0.24" }
 x11rb = "0.13"
 png = "0.18"
+smartconnect-rtc = { path = "../rtc" }

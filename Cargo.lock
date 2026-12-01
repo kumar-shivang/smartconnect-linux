@@ -3004,7 +3004,17 @@ dependencies = [
  "gstreamer-webrtc",
  "png",
  "serde_json",
+ "smartconnect-rtc",
  "x11rb",
+]
+
+[[package]]
+name = "smartconnect-rtc"
+version = "0.1.0"
+dependencies = [
+ "gstreamer",
+ "gstreamer-sdp",
+ "gstreamer-webrtc",
 ]
 
 [[package]]
@@ -3017,6 +3027,7 @@ dependencies = [
  "gstreamer-webrtc",
  "libc",
  "serde_json",
+ "smartconnect-rtc",
 ]
 
 [[package]]

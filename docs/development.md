@@ -46,6 +46,8 @@ smartconnect-linux/
 ├── files/                smartconnect-files: phone storage as a FUSE mount, and serve (a PC
 │                         folder for the phone), both NFSv3 over mutual TLS
 ├── fex/                  smartconnect-fex: client for the phone's fex transfer server (lib + CLI)
+├── rtc/                  smartconnect-rtc: the answering side of the phone's H.264 WebRTC video,
+│                         shared by the stream viewer and the webcam helper (lib)
 ├── gui/                  smartconnect-gui: GTK4/libadwaita app
 ├── noctalia-plugin/      Noctalia Shell plugin (QML)
 ├── desktop/              reply.qml (embedded into the daemon); mirror_prototype.py (old Python
@@ -71,6 +73,7 @@ app are members. They share one `Cargo.lock` and one target directory:
 | `smartconnect-webcam` | `webcam/` | `smartconnect-webcam` | GStreamer (webrtc, sdp) |
 | `smartconnect-files` | `files/` | `smartconnect-files` | a C compiler (`ring`). `fuser` is built without default features, so no libfuse headers; `fusermount3` (fuse3) is needed at run time only |
 | `smartconnect-fex` | `fex/` | `smartconnect-fex` (and the `smartconnect_fex` library the daemon links) | a C compiler (`ring`) |
+| `smartconnect-rtc` | `rtc/` | a library, no program: the viewer and the webcam helper link it | GStreamer (webrtc) |
 | `smartconnect-gui` | `gui/` | `smartconnect-gui` | GTK 4.18+, libadwaita 1.7+ |
 
 ```sh

@@ -190,18 +190,6 @@ struct SessState {
 /// to every frame: with 1000 ms the first new frame still arrived about 155 ms after a scroll input.
 const DEFAULT_LATENCY_MS: u32 = 1000;
 
-/// `MIRROR_LATENCY=<ms>`: webrtcbin's jitterbuffer latency; unset or invalid uses `DEFAULT_LATENCY_MS`.
-fn latency_from_env() -> Option<u32> {
-    let v = std::env::var("MIRROR_LATENCY").ok()?;
-    match v.trim().parse::<u32>() {
-        Ok(ms) if ms <= 10_000 => Some(ms),
-        _ => {
-            eprintln!("MIRROR_LATENCY={v:?} ignored (want milliseconds, 0-10000)");
-            None
-        }
-    }
-}
-
 /// `MIRROR_FRAMELOG=1`: every frame time and RTP/ICE event of one session as CSV
 /// (`<cache>/smartconnect-linux/frames/frames-<pkg>-lat<ms>-<sid>.csv`), to plot how stalls are
 /// distributed. Columns: `t_ms,event,…` with t_ms since the session was created; events are
@@ -244,8 +232,6 @@ impl FrameLog {
 /// How long after a session starts the window lookup may fall back from `_NET_CLIENT_LIST` to searching
 /// the window tree (which can return a window manager's frame instead of the window itself).
 const TREE_SEARCH_AFTER: Duration = Duration::from_secs(8);
-
-const TWCC_URI: &str = "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
 
 /// Frame timestamps for MIRROR_STATS: when each frame left `h264parse` (arrived) and when its
 /// decoded picture left `videoflip` (about to be shown).
@@ -319,23 +305,10 @@ impl Session {
         // How long the jitterbuffer waits for a missing or late packet (and its retransmission)
         // before giving up and asking for a keyframe. webrtcbin's own default (200 ms) gave up too
         // early over Wi-Fi; see DEFAULT_LATENCY_MS.
-        webrtc.set_property("latency", latency_from_env().unwrap_or(DEFAULT_LATENCY_MS));
-        // Without this, webrtcbin's answer lists `transport-cc` feedback but no `a=extmap` for the
-        // transport-wide sequence number, so the phone's sender gets no bandwidth feedback and
-        // throttles its frame rate and bitrate. A pre-made receive transceiver whose codec
-        // preferences carry the extension makes webrtcbin accept it and send the feedback.
-        let video_prefs = gst::Caps::builder("application/x-rtp")
-            .field("media", "video")
-            .field("encoding-name", "H264")
-            .field("clock-rate", 90000i32)
-            .field("rtcp-fb-nack-pli", true)
-            .field("rtcp-fb-transport-cc", true)
-            .field("extmap-4", TWCC_URI)
-            .build();
-        let video: gst_webrtc::WebRTCRTPTransceiver =
-            webrtc.emit_by_name("add-transceiver", &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &video_prefs]);
-        // Ask for lost packets again (NACK) and answer with the RTX type the phone offers.
-        video.set_property("do-nack", true);
+        // `MIRROR_LATENCY=<ms>` overrides it.
+        webrtc.set_property("latency", smartconnect_rtc::latency_from_env("MIRROR_LATENCY").unwrap_or(DEFAULT_LATENCY_MS));
+        // The receive-only video transceiver with the congestion extension and NACK (see the crate's docs).
+        smartconnect_rtc::add_video_receiver(&webrtc);
         let framelog = FrameLog::open(sid, &pkg, webrtc.property::<u32>("latency"));
         let s = Arc::new(Session {
             sid,
@@ -422,7 +395,8 @@ impl Session {
         }
         println!("[{}] video arriving: {:?}", self.sid, pad.current_caps().map(|c| c.to_string()));
         let desc = format!(
-            "queue name=dq ! rtph264depay request-keyframe=true ! h264parse name=parse ! {} ! videoconvert name=conv ! videoflip name=flip ! taginject name=tag ! {} name=sink sync=false",
+            "queue name=dq ! {} ! h264parse name=parse ! {} ! videoconvert name=conv ! videoflip name=flip ! taginject name=tag ! {} name=sink sync=false",
+            smartconnect_rtc::H264_DEPAY,
             pick_decoder(),
             pick_sink()
         );
@@ -1793,56 +1767,12 @@ fn start_req_for(pkg: &str, cmp: Option<&str>, apps: &Value) -> StartReq {
     }
 }
 
-/// Keep only H.264 payload types and their RTX repair types (the phone lists H.265 first, which we
-/// don't decode yet; RTX is what lets lost packets be resent after a NACK).
+/// Keeps only H.264 and its RTX repair types (see `smartconnect_rtc::h264_only`); says so when the offer has no H.264.
 fn h264_only(sdp: &str) -> String {
-    let lines: Vec<&str> = sdp.split("\r\n").flat_map(|l| l.split('\n')).collect();
-    let h264: Vec<String> = lines
-        .iter()
-        .filter_map(|l| l.strip_prefix("a=rtpmap:"))
-        .filter(|r| r.contains(" H264/90000"))
-        .filter_map(|r| r.split(' ').next().map(str::to_owned))
-        .collect();
-    if h264.is_empty() {
+    if !smartconnect_rtc::has_h264(sdp) {
         eprintln!("offer has no H.264; leaving codecs as offered");
-        return sdp.to_owned();
     }
-    // The retransmission (RTX) payload types that repair a kept H.264 type (`a=fmtp:<rtx> apt=<h264>`).
-    let rtx: Vec<String> = lines
-        .iter()
-        .filter_map(|l| l.strip_prefix("a=fmtp:"))
-        .filter_map(|r| {
-            let (pt, params) = r.split_once(' ')?;
-            let apt = params.split(';').find_map(|p| p.trim().strip_prefix("apt="))?;
-            h264.iter().any(|h| h == apt).then(|| pt.to_owned())
-        })
-        .collect();
-    let kept: Vec<String> = h264.iter().chain(rtx.iter()).cloned().collect();
-    let pt_of = |l: &str| -> Option<String> {
-        ["a=rtpmap:", "a=fmtp:", "a=rtcp-fb:"]
-            .iter()
-            .find_map(|p| l.strip_prefix(p))
-            .and_then(|r| r.split(' ').next())
-            .map(str::to_owned)
-    };
-    let mut out = Vec::new();
-    for l in lines {
-        if l.starts_with("a=extmap:") && l.contains("urn:3gpp:video-orientation") {
-            continue; // make the phone rotate frames itself instead of tagging them
-        }
-        if l.starts_with("m=video") {
-            let parts: Vec<&str> = l.split(' ').collect();
-            let keep: Vec<&str> = parts[3..].iter().copied().filter(|pt| kept.iter().any(|h| h == pt)).collect();
-            out.push(format!("{} {}", parts[..3].join(" "), keep.join(" ")));
-        } else if let Some(pt) = pt_of(l) {
-            if kept.contains(&pt) {
-                out.push(l.to_owned());
-            }
-        } else {
-            out.push(l.to_owned());
-        }
-    }
-    out.join("\r\n")
+    smartconnect_rtc::h264_only(sdp)
 }
 
 const BINDINGS: &str = "keys: everything is sent as real key presses (Ctrl+C/V/A, Alt+Tab, arrows, F-keys…)
@@ -2207,24 +2137,6 @@ mod tests {
         if let Some(found) = found {
             assert_eq!(found, win, "the client window itself, never a frame the manager made around it");
         }
-    }
-
-    #[test]
-    fn h264_only_keeps_h264_and_drops_orientation() {
-        let offer = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 98 102 103\r\na=mid:0\r\n\
-                     a=extmap:3 urn:3gpp:video-orientation\r\n\
-                     a=rtpmap:96 H265/90000\r\na=rtcp-fb:96 nack\r\n\
-                     a=rtpmap:98 H264/90000\r\na=fmtp:98 profile-level-id=42e01f\r\n\
-                     a=rtpmap:102 rtx/90000\r\na=fmtp:102 apt=96\r\n\
-                     a=rtpmap:103 rtx/90000\r\na=fmtp:103 apt=98";
-        let out = h264_only(offer);
-        assert!(out.contains("m=video 9 UDP/TLS/RTP/SAVPF 98 103"));
-        assert!(out.contains("a=rtpmap:98 H264/90000") && out.contains("a=fmtp:98 profile-level-id=42e01f"));
-        assert!(!out.contains("H265") && !out.contains("video-orientation"));
-        // Only the RTX type repairing H.264 stays; the one repairing H.265 goes with it.
-        assert!(out.contains("a=rtpmap:103 rtx/90000") && out.contains("a=fmtp:103 apt=98"));
-        assert!(!out.contains("a=rtpmap:102") && !out.contains("apt=96"));
-        assert!(out.contains("a=mid:0"));
     }
 
     /// A host whose "daemon" is one end of a socket pair; the other end sees what it sends.

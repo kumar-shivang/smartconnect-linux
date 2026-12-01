@@ -197,57 +197,9 @@ pub fn keep_local_candidate(candidate: &str, phone_ip: Option<Ipv4Addr>) -> bool
     }
 }
 
-/// Keeps only H.264 in the offer (the phone may list H.265 too) and drops the video-orientation
-/// header extension, so the phone rotates frames itself instead of tagging them.
-pub fn h264_only(sdp: &str) -> String {
-    let lines: Vec<&str> = sdp.split("\r\n").flat_map(|l| l.split('\n')).filter(|l| !l.is_empty()).collect();
-    let h264: Vec<&str> = lines
-        .iter()
-        .filter_map(|l| l.strip_prefix("a=rtpmap:"))
-        .filter(|r| r.contains(" H264/90000"))
-        .filter_map(|r| r.split(' ').next())
-        .collect();
-    if h264.is_empty() {
-        return sdp.to_owned();
-    }
-    // The retransmission (RTX) payload types that repair a kept H.264 type (`a=fmtp:<rtx> apt=<h264>`):
-    // without them the phone has nothing to resend a lost packet with.
-    let rtx: Vec<&str> = lines
-        .iter()
-        .filter_map(|l| l.strip_prefix("a=fmtp:"))
-        .filter_map(|r| {
-            let (pt, params) = r.split_once(' ')?;
-            let apt = params.split(';').find_map(|p| p.trim().strip_prefix("apt="))?;
-            h264.contains(&apt).then_some(pt)
-        })
-        .collect();
-    let kept: Vec<&str> = h264.iter().chain(rtx.iter()).copied().collect();
-    fn pt_of(l: &str) -> Option<&str> {
-        ["a=rtpmap:", "a=fmtp:", "a=rtcp-fb:"].iter().find_map(|p| l.strip_prefix(p)).and_then(|r| r.split(' ').next())
-    }
-    let mut out = Vec::new();
-    let mut in_video = false;
-    for l in lines {
-        if l.starts_with("m=") {
-            in_video = l.starts_with("m=video");
-        }
-        if l.starts_with("a=extmap:") && l.contains("urn:3gpp:video-orientation") {
-            continue;
-        }
-        if l.starts_with("m=video") {
-            let parts: Vec<&str> = l.split(' ').collect();
-            let keep: Vec<&str> = parts[3..].iter().copied().filter(|pt| kept.contains(pt)).collect();
-            out.push(format!("{} {}", parts[..3].join(" "), keep.join(" ")));
-        } else if in_video && let Some(pt) = pt_of(l) {
-            if kept.contains(&pt) {
-                out.push(l.to_owned());
-            }
-        } else {
-            out.push(l.to_owned());
-        }
-    }
-    out.join("\r\n") + "\r\n"
-}
+/// Keeps only H.264 and its RTX repair type in the offer, and drops the video-orientation extension: see
+/// `smartconnect_rtc::h264_only`.
+pub use smartconnect_rtc::h264_only;
 
 /// `a=mid` of each m= section, in order (the ICE `label` is the index into this list).
 /// The offer's `o=` session id and version (RFC 4566). A re-sent offer keeps both, a

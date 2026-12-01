@@ -28,7 +28,7 @@ A feature isn't done until its docs say how to use it, what is verified, and wha
 ## Build and test
 
 The repo root is a Cargo workspace: the daemon is the root package (`smartconnectd`), and
-`mirror/`, `crosscontrol/`, `display/`, `webcam/`, `files/`, `fex/` and `gui/` are members sharing one `Cargo.lock`
+`mirror/`, `crosscontrol/`, `display/`, `webcam/`, `files/`, `fex/`, `rtc/` and `gui/` are members sharing one `Cargo.lock`
 and one target directory (profiles go in the root `Cargo.toml` only). Run
 `cargo build --release --workspace` and `cargo test --release --workspace` (`-p <package>` while
 iterating on one crate), and keep builds warning-free. `packaging/install.sh` builds and installs
