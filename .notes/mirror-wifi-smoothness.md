@@ -26,6 +26,19 @@ until the transceiver is pre-created with the extension in its codec preferences
 After the change: no long collapses, bitrate rises to 3-4 Mbit/s when the screen is busy, retransmission
 works (`nack-count` > 0), keyframe requests fire (`fir-count` > 0).
 
+## Follow-up measurements (same device, Wi-Fi)
+- Virtual phone (720x1584) streams at about 60 fps (median frame gap 16-17 ms); the 1080p mobile desktop
+  never goes below about 32 ms, so the 30 fps cap is specific to that stream.
+- Remaining stalls (400 ms to about 1.2 s) coincide with a few unrecovered packets and a FIR each; NACK repairs
+  most loss silently. A ping to the phone during the same minute showed 0% loss, median 3 ms, max 65 ms, so
+  the link itself is not stalling.
+- `MIRROR_LATENCY=<ms>` (`latency_from_env`) sets webrtcbin's jitterbuffer latency. Frame logs on the
+  virtual phone over Wi-Fi: 100 ms about 111 keyframe requests a minute, 250 ms about 29 (200 ms about 24
+  from coarser stats), 500 ms about 1.2, 1000 ms 0 (a mix of scrolling and a 60 fps video). 200 and 250
+  are within run-to-run noise. The gaps still left at 1000 ms happened with no loss, so they come from
+  the phone. The default is now 1000 ms (`DEFAULT_LATENCY_MS`) because the owner found a delay of up to a
+  second acceptable for daily use; 500 ms is nearly as smooth with half the delay.
+
 ## Not solved / open
 - The stream still tops out near 30 fps although the phone's settings say 60 (see the phone's cmd 34
   display info). Looks like a phone-side limit.

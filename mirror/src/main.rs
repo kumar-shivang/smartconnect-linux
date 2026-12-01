@@ -183,6 +183,61 @@ struct SessState {
     last_stats: Option<Instant>,
 }
 
+/// Jitterbuffer latency in ms. Measured over Wi-Fi on a phone stream: 100 ms gave about 110 keyframe
+/// requests a minute, 200-250 ms about 25-30, 500 ms about 1, and 1000 ms none, at the price of up to
+/// that much extra delay before the picture follows the phone.
+const DEFAULT_LATENCY_MS: u32 = 1000;
+
+/// `MIRROR_LATENCY=<ms>`: webrtcbin's jitterbuffer latency; unset or invalid uses `DEFAULT_LATENCY_MS`.
+fn latency_from_env() -> Option<u32> {
+    let v = std::env::var("MIRROR_LATENCY").ok()?;
+    match v.trim().parse::<u32>() {
+        Ok(ms) if ms <= 10_000 => Some(ms),
+        _ => {
+            eprintln!("MIRROR_LATENCY={v:?} ignored (want milliseconds, 0-10000)");
+            None
+        }
+    }
+}
+
+/// `MIRROR_FRAMELOG=1`: every frame time and RTP/ICE event of one session as CSV
+/// (`<cache>/smartconnect-linux/frames/frames-<pkg>-lat<ms>-<sid>.csv`), to plot how stalls are
+/// distributed. Columns: `t_ms,event,…` with t_ms since the session was created; events are
+/// `a` (frame left h264parse), `s` (decoded picture reached the sink), `r,<received>,<lost>,<nack>,<pli>,<fir>,<jitter_s>`,
+/// `q,<buffers>,<ms>` (decode queue) and `i,<ICE state>`.
+struct FrameLog {
+    t0: Instant,
+    out: Mutex<std::io::BufWriter<std::fs::File>>,
+}
+
+impl FrameLog {
+    fn open(sid: i64, pkg: &str, latency_ms: u32) -> Option<Arc<Self>> {
+        std::env::var_os("MIRROR_FRAMELOG")?;
+        let dir = std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"))
+            .join("smartconnect-linux")
+            .join("frames");
+        std::fs::create_dir_all(&dir).ok()?;
+        let safe: String = pkg.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '_' }).collect();
+        let file = std::fs::File::create(dir.join(format!("frames-{safe}-lat{latency_ms}-{sid}.csv"))).ok()?;
+        let mut out = std::io::BufWriter::new(file);
+        let unix = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let _ = writeln!(out, "# pkg={pkg} latency_ms={latency_ms} started_unix={unix}");
+        let _ = writeln!(out, "t_ms,event,v1,v2,v3,v4,v5");
+        Some(Arc::new(Self { t0: Instant::now(), out: Mutex::new(out) }))
+    }
+
+    fn line(&self, rest: &str) {
+        let ms = self.t0.elapsed().as_secs_f64() * 1000.0;
+        let _ = writeln!(self.out.lock().unwrap(), "{ms:.1},{rest}");
+    }
+
+    fn flush(&self) {
+        let _ = self.out.lock().unwrap().flush();
+    }
+}
+
 /// RTP header extension carrying the transport-wide sequence number (congestion feedback).
 const TWCC_URI: &str = "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
 
@@ -227,6 +282,7 @@ struct Session {
     /// The video window found by its title (sinks that don't expose a handle), once known.
     found_win: Mutex<Option<u32>>,
     frames: Arc<Mutex<FrameTimes>>,
+    framelog: Option<Arc<FrameLog>>,
     queue: Mutex<Option<gst::Element>>,
 }
 
@@ -247,6 +303,10 @@ impl Session {
         let pipeline = gst::Pipeline::with_name(&format!("session-{sid}"));
         let webrtc = gst::ElementFactory::make("webrtcbin").property_from_str("bundle-policy", "max-bundle").build()?;
         pipeline.add(&webrtc)?;
+        // How long the jitterbuffer waits for a missing or late packet (and its retransmission)
+        // before giving up and asking for a keyframe. webrtcbin's own default (200 ms) gave up too
+        // early over Wi-Fi; see DEFAULT_LATENCY_MS.
+        webrtc.set_property("latency", latency_from_env().unwrap_or(DEFAULT_LATENCY_MS));
         // Without this, webrtcbin's answer lists `transport-cc` feedback but no `a=extmap` for the
         // transport-wide sequence number, so the phone's sender gets no bandwidth feedback and
         // throttles its frame rate and bitrate. A pre-made receive transceiver whose codec
@@ -263,6 +323,7 @@ impl Session {
             webrtc.emit_by_name("add-transceiver", &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &video_prefs]);
         // Ask for lost packets again (NACK) and answer with the RTX type the phone offers.
         video.set_property("do-nack", true);
+        let framelog = FrameLog::open(sid, &pkg, webrtc.property::<u32>("latency"));
         let s = Arc::new(Session {
             sid,
             pkg,
@@ -281,6 +342,7 @@ impl Session {
             xwin: Mutex::new(None),
             found_win: Mutex::new(None),
             frames: Arc::default(),
+            framelog,
             queue: Mutex::new(None),
         });
         {
@@ -307,6 +369,9 @@ impl Session {
                 let state: S = wb.property("ice-connection-state");
                 if let Some(s) = w.upgrade() {
                     println!("[{}] ICE: {state:?}", s.sid);
+                    if let Some(fl) = &s.framelog {
+                        fl.line(&format!("i,{state:?}"));
+                    }
                     let bad = matches!(state, S::Failed | S::Disconnected | S::Closed);
                     let mut st = s.st.lock().unwrap();
                     st.ice_bad_since = if bad { st.ice_bad_since.or_else(|| Some(Instant::now())) } else { None };
@@ -352,14 +417,18 @@ impl Session {
         *self.sink.lock().unwrap() = bin.by_name("sink");
         *self.flip.lock().unwrap() = bin.by_name("flip");
         *self.queue.lock().unwrap() = bin.by_name("dq");
-        if std::env::var_os("MIRROR_STATS").is_some() {
+        if std::env::var_os("MIRROR_STATS").is_some() || self.framelog.is_some() {
             let stamp = |el: &str, shown: bool| {
                 let frames = self.frames.clone();
+                let framelog = self.framelog.clone();
                 if let Some(pad) = bin.by_name(el).and_then(|e| e.static_pad("src")) {
                     pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
                         let mut f = frames.lock().unwrap();
                         let v = if shown { &mut f.shown } else { &mut f.arrived };
                         v.push(Instant::now());
+                        if let Some(fl) = &framelog {
+                            fl.line(if shown { "s" } else { "a" });
+                        }
                         gst::PadProbeReturn::Ok
                     });
                 }
@@ -738,11 +807,11 @@ impl Session {
         true
     }
 
-    /// Window closed (the sink posts an error), stream ended, or ICE down for > 5 s.
     /// MIRROR_STATS=1: every 2 s print the receive-side numbers that tell loss, jitter and
     /// retransmission trouble apart (inbound RTP of the video track, and the ICE pair in use).
     fn log_stats(self: &Arc<Self>) {
-        if std::env::var_os("MIRROR_STATS").is_none() {
+        let print = std::env::var_os("MIRROR_STATS").is_some();
+        if !print && self.framelog.is_none() {
             return;
         }
         {
@@ -756,16 +825,25 @@ impl Session {
         {
             let f = std::mem::take(&mut *self.frames.lock().unwrap());
             if !f.arrived.is_empty() || !f.shown.is_empty() {
-                let q = self.queue.lock().unwrap().as_ref().map(|q| {
-                    format!(
-                        " queue={}buf/{}ms",
-                        q.property::<u32>("current-level-buffers"),
-                        q.property::<u64>("current-level-time") / 1_000_000
-                    )
-                });
-                println!("[{sid}] frames arrived: {} | shown: {}{}", gap_summary(&f.arrived, 2.0), gap_summary(&f.shown, 2.0), q.unwrap_or_default());
+                let level = self
+                    .queue
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map(|q| (q.property::<u32>("current-level-buffers"), q.property::<u64>("current-level-time") / 1_000_000));
+                if let (Some(fl), Some((b, ms))) = (&self.framelog, level) {
+                    fl.line(&format!("q,{b},{ms}"));
+                }
+                if print {
+                    let q = level.map(|(b, ms)| format!(" queue={b}buf/{ms}ms"));
+                    println!("[{sid}] frames arrived: {} | shown: {}{}", gap_summary(&f.arrived, 2.0), gap_summary(&f.shown, 2.0), q.unwrap_or_default());
+                }
             }
         }
+        if let Some(fl) = &self.framelog {
+            fl.flush();
+        }
+        let framelog = self.framelog.clone();
         let p = gst::Promise::with_change_func(move |reply| {
             let Ok(Some(stats)) = reply else { return };
             for (_, v) in stats.iter() {
@@ -782,7 +860,21 @@ impl Session {
                     .iter()
                     .filter_map(|f| st.value(*f).ok().and_then(|x| x.serialize().ok()).map(|x| format!("{f}={x}")))
                     .collect();
-                if !parts.is_empty() {
+                if kind.contains("inbound-rtp") {
+                    if let Some(fl) = &framelog {
+                        let get = |f: &str| st.value(f).ok().and_then(|x| x.serialize().ok()).map(|x| x.to_string()).unwrap_or_default();
+                        fl.line(&format!(
+                            "r,{},{},{},{},{},{}",
+                            get("packets-received"),
+                            get("packets-lost"),
+                            get("nack-count"),
+                            get("pli-count"),
+                            get("fir-count"),
+                            get("jitter")
+                        ));
+                    }
+                }
+                if print && !parts.is_empty() {
                     println!("[{sid}] stats {}: {}", if kind.contains("inbound") { "inbound" } else { "ice-pair" }, parts.join(" "));
                 }
             }
@@ -790,6 +882,7 @@ impl Session {
         self.webrtc.emit_by_name::<()>("get-stats", &[&None::<gst::Pad>, &p]);
     }
 
+    /// Window closed (the sink posts an error), stream ended, or ICE down for > 5 s.
     fn poll_dead(&self) -> Option<String> {
         if let Some(bus) = self.pipeline.bus() {
             while let Some(msg) = bus.pop() {
