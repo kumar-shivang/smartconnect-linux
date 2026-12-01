@@ -31,6 +31,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Fixed
 
+- Mirror and app windows: a held Ctrl or Alt no longer reaches the phone as a stream of fresh presses (the window system auto-repeats a held modifier). The phone read that as a key repeating and showed its keyboard-shortcuts popup again and again; only the first press is sent, and the release as before.
 - Mirror and app windows stutter on Wi-Fi: the viewer's answer now negotiates the transport-wide congestion-control header extension (it listed `transport-cc` feedback but no `a=extmap`, so the phone got no bandwidth feedback and throttled to a few frames a second), keeps the phone's retransmission (RTX) type with NACK, and asks for a new keyframe after unrecoverable loss. `MIRROR_STATS=1` prints frame rate, gaps, loss and NACK/FIR counts every 2 s. Verified on a motorola edge 70 max over Wi-Fi.
 - Phone windows send the held modifiers with every key (Android `metaState`), so Ctrl, Alt and Shift combinations reach the phone as combinations. In mobile desktop, `Ctrl+Alt+R` now switches apps (Alt+Tab); the Recents key did nothing there.
 - Images copied on the PC reach the phone again when it is connected by USB cable: the check that fex downloads come from the connected phone compared against its Wi-Fi address only, so a phone on the cable was always refused. It now accepts any address that holds a live session.

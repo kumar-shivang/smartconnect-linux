@@ -1,5 +1,7 @@
 //! Keyboard mapping: X keysym names → PC/AT set-1 scancodes (svc 16 cmd 3) or text (cmd 7).
 
+use std::collections::HashSet;
+
 pub const E0: i64 = 0x100;
 pub const FLAG_NATIVE: i64 = 0x1000;
 pub const KEYCODE_HOME: i64 = 3;
@@ -8,6 +10,20 @@ pub const KEYCODE_APP_SWITCH: i64 = 187;
 
 pub fn is_modifier(c: (i64, i64)) -> bool {
     matches!(c, (0x1D | 0x2A | 0x36 | 0x38, 0) | (0x1D | 0x38 | 0x5B | 0x5C, E0))
+}
+
+/// Records a modifier key event in `held` and says whether it must be sent to the phone. The window
+/// system re-delivers the press of a modifier that is already down while it is held (auto-repeat);
+/// forwarding each repeat makes the phone see a held key repeating, and it shows its keyboard
+/// shortcuts popup again and again. So a press for a modifier already held is dropped; releases are
+/// always sent.
+pub fn track_modifier(held: &mut HashSet<(i64, i64)>, code: (i64, i64), down: bool) -> bool {
+    if down {
+        held.insert(code)
+    } else {
+        held.remove(&code);
+        true
+    }
 }
 
 /// Android `KeyEvent` meta-state flags.
@@ -173,6 +189,20 @@ pub fn key_text(key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repeated_modifier_press_is_not_sent_again() {
+        let mut held = HashSet::new();
+        let ctrl = (0x1D, 0);
+        assert!(track_modifier(&mut held, ctrl, true), "the first press goes to the phone");
+        for _ in 0..5 {
+            assert!(!track_modifier(&mut held, ctrl, true), "auto-repeat of a held Ctrl is dropped");
+        }
+        assert!(track_modifier(&mut held, (0x38, 0), true), "another modifier is a new press");
+        assert!(track_modifier(&mut held, ctrl, false), "the release is always sent");
+        assert!(track_modifier(&mut held, ctrl, true), "pressing it again after the release is a new press");
+        assert!(track_modifier(&mut held, (0x2A, 0), false), "a stray release is still sent");
+    }
 
     #[test]
     fn meta_states() {

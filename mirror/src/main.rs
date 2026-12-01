@@ -676,19 +676,17 @@ impl Session {
         if sc.is_some_and(|c| matches!(c, (0x5B | 0x5C, E0))) {
             return;
         }
-        let (ctrl, alt, shift, meta) = {
+        let (ctrl, alt, shift, meta, repeat) = {
             let mut st = self.st.lock().unwrap();
-            if let Some(code) = sc.filter(|c| is_modifier(*c)) {
-                if down {
-                    st.held_mods.insert(code);
-                } else {
-                    st.held_mods.remove(&code);
-                }
-            }
+            // Auto-repeat of a held modifier must not reach the phone as a fresh press each time.
+            let repeat = sc.filter(|c| is_modifier(*c)).is_some_and(|code| !keys::track_modifier(&mut st.held_mods, code, down));
             let h = |c: (i64, i64)| st.held_mods.contains(&c);
             let meta = keys::meta_state(&st.held_mods);
-            (h((0x1D, 0)) || h((0x1D, E0)), h((0x38, 0)) || h((0x38, E0)), h((0x2A, 0)) || h((0x36, 0)), meta)
+            (h((0x1D, 0)) || h((0x1D, E0)), h((0x38, 0)) || h((0x38, E0)), h((0x2A, 0)) || h((0x36, 0)), meta, repeat)
         };
+        if repeat {
+            return;
+        }
         // Phone navigation bindings (the key itself is swallowed, press and release).
         let phone_key = match key {
             "Escape" if !shift => Some(KEYCODE_BACK),
