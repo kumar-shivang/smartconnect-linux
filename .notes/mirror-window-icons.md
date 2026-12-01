@@ -42,6 +42,15 @@ icons, and an app without an icon gets the Smart Connect icon. Their names come 
   sinks write their own class again when the title changes (the first string of their class is the title), which
   would silently undo it. It logs `window <id>: class set to …` when it sets it (and "the sink had changed it" when it re-sets).
 
+## The launcher's `Exec=` must be an absolute path to a program that exists
+GNOME Shell drops a launcher whose program it cannot find, and its `$PATH` has no `~/.local/bin`. With `Exec=smartconnect-mirror …`
+(a bare name) the launcher never matched; the identical launcher with the absolute path did (measured with test windows, and
+with the real launchers patched by hand). This hid in two ways: the first experiments used a bare name and looked like "launchers
+do not match", and after an update replaced the binary while the host ran, `current_exe()` returned ".../smartconnect-mirror
+(deleted)", which the viewer then replaced with a bare name and rewrote the working launchers, so icons that had worked turned
+into gears. `winicon::program_path` cleans the " (deleted)" suffix, falls back to the program on `$PATH` (as an absolute path), and
+never returns a bare name; when nothing is found no launcher is written (and the viewer logs it).
+
 ## Why
 The sinks leave `_NET_WM_ICON` unset and `WM_CLASS` at GStreamer's default, which the shell shows as the icon and name
 of a window it can't match to a launcher. The viewer's existing X11 code only ran for `glimagesink` (it needs the

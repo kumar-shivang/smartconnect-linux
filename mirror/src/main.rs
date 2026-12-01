@@ -1125,12 +1125,15 @@ impl Session {
         {
             let mut l = self.launcher.lock().unwrap();
             if l.as_ref().is_none_or(|(_, name)| *name != title) {
-                if let Some(icon) = winicon::icon_file(&self.pkg, &icons::icon_cache_dir(), &winicon::drawn_icon_dir()) {
-                    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("smartconnect-mirror"));
-                    let text = winicon::launcher_text(&title, &winicon::exec_line(&self.pkg, &exe), &icon);
-                    if let Err(e) = winicon::write_launcher(&winicon::launcher_dir(), &class, &text) {
-                        eprintln!("[{}] could not write the window launcher: {e}", self.sid);
+                let exe = winicon::program_path(std::env::current_exe().ok(), std::env::var_os("PATH"));
+                match (winicon::icon_file(&self.pkg, &icons::icon_cache_dir(), &winicon::drawn_icon_dir()), exe) {
+                    (Some(icon), Some(exe)) => {
+                        let text = winicon::launcher_text(&title, &winicon::exec_line(&self.pkg, &exe), &icon);
+                        if let Err(e) = winicon::write_launcher(&winicon::launcher_dir(), &class, &text) {
+                            eprintln!("[{}] could not write the window launcher: {e}", self.sid);
+                        }
                     }
+                    _ => eprintln!("[{}] no window launcher: the icon or this program's absolute path is missing", self.sid),
                 }
                 let since = l.as_ref().map_or_else(Instant::now, |(t, _)| *t);
                 *l = Some((since, title));

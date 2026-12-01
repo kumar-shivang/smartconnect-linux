@@ -110,19 +110,38 @@ fn clean(text: &str) -> String {
     if s.is_empty() { "Smart Connect".to_owned() } else { s }
 }
 
-/// The `Exec=` line for a stream's launcher: the program with the arguments that start the same
-/// stream, or the Smart Connect app for the Virtual phone (it has no command line of its own).
+/// Whether `p` can go into a launcher's `Exec=` as it is: an existing absolute file whose path needs no
+/// quoting.
+fn usable_program(p: &Path) -> bool {
+    p.is_absolute() && p.is_file() && p.to_string_lossy().chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '+' | '-'))
+}
+
+/// The absolute path of this program for a launcher's `Exec=`. GNOME Shell drops a launcher whose
+/// program it cannot find, and its `$PATH` has no `~/.local/bin`, so a bare program name never matches
+/// (measured: the same launcher matched with the absolute path and showed a gear with the bare name). Linux
+/// appends " (deleted)" to the running program's path once the file was replaced (an update while the host
+/// runs), which is cleaned off; else the program is looked up on `$PATH`.
+pub fn program_path(current: Option<PathBuf>, path_var: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let cleaned = current.map(|p| {
+        let s = p.to_string_lossy().into_owned();
+        PathBuf::from(s.strip_suffix(" (deleted)").unwrap_or(&s))
+    });
+    cleaned.filter(|p| usable_program(p)).or_else(|| {
+        std::env::split_paths(&path_var?).map(|d| d.join("smartconnect-mirror")).find(|p| usable_program(p))
+    })
+}
+
+/// The `Exec=` line for a stream's launcher: `exe` (an absolute program path, see [`program_path`]) with the
+/// arguments that start the same stream, or the Smart Connect app next to it for the Virtual phone (which
+/// has no command line of its own).
 pub fn exec_line(pkg: &str, exe: &Path) -> String {
-    let path = exe.to_string_lossy();
-    // Inside an AppImage the program lives in a mount that is gone later: use the name on $PATH.
-    let plain = path.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '+' | '-')) && !path.contains("/.mount_");
-    let me = if plain { path.into_owned() } else { "smartconnect-mirror".to_owned() };
+    let me = exe.to_string_lossy().into_owned();
     match pkg {
         "mirror" => me,
         "desktop" => format!("{me} --desktop"),
         "mobile" => {
             let gui = exe.with_file_name("smartconnect-gui");
-            if plain && gui.is_file() { gui.to_string_lossy().into_owned() } else { "smartconnect-gui".to_owned() }
+            if usable_program(&gui) { gui.to_string_lossy().into_owned() } else { me }
         }
         p if crate::icons::safe_pkg(p) => format!("{me} --app {p}"),
         _ => me,
@@ -381,10 +400,40 @@ mod tests {
         assert_eq!(exec_line("desktop", exe), "/home/u/.local/bin/smartconnect-mirror --desktop");
         assert_eq!(exec_line("com.whatsapp", exe), "/home/u/.local/bin/smartconnect-mirror --app com.whatsapp");
         assert_eq!(exec_line("bad pkg;rm", exe), "/home/u/.local/bin/smartconnect-mirror", "an unsafe package name is never put on the command line");
-        assert_eq!(exec_line("mobile", exe), "smartconnect-gui", "the virtual phone opens the app (no gui next to the test binary)");
-        // A path with spaces or inside an AppImage mount falls back to the name on $PATH.
-        assert_eq!(exec_line("desktop", Path::new("/tmp/with space/smartconnect-mirror")), "smartconnect-mirror --desktop");
-        assert_eq!(exec_line("mirror", Path::new("/tmp/.mount_abc/usr/bin/smartconnect-mirror")), "smartconnect-mirror");
+        // The Virtual phone opens the app next to the program when there is one, else the program itself.
+        assert_eq!(exec_line("mobile", exe), "/home/u/.local/bin/smartconnect-mirror");
+        let dir = temp_dir("execgui");
+        std::fs::write(dir.join("smartconnect-mirror"), b"x").unwrap();
+        std::fs::write(dir.join("smartconnect-gui"), b"x").unwrap();
+        assert_eq!(exec_line("mobile", &dir.join("smartconnect-mirror")), dir.join("smartconnect-gui").to_string_lossy());
+        let _ = std::fs::remove_dir_all(&dir);
+        // Never a bare name: the shell cannot find it on its own $PATH and drops the launcher.
+        for pkg in ["mirror", "desktop", "mobile", "com.example.app", "bad pkg"] {
+            assert!(exec_line(pkg, exe).starts_with('/'), "{pkg}");
+        }
+    }
+
+    #[test]
+    fn the_program_path_is_absolute_even_after_the_file_was_replaced() {
+        let dir = temp_dir("prog");
+        let bin = dir.join("smartconnect-mirror");
+        std::fs::write(&bin, b"x").unwrap();
+        // The running path of a program whose file was replaced carries " (deleted)".
+        let deleted = PathBuf::from(format!("{} (deleted)", bin.display()));
+        assert_eq!(program_path(Some(deleted), None), Some(bin.clone()), "the suffix is cleaned off");
+        assert_eq!(program_path(Some(bin.clone()), None), Some(bin.clone()));
+        // A path that is gone falls back to $PATH.
+        let gone = PathBuf::from("/nonexistent/dir/smartconnect-mirror (deleted)");
+        let path_var = std::env::join_paths([Path::new("/also/not/here"), dir.as_path()]).unwrap();
+        assert_eq!(program_path(Some(gone.clone()), Some(path_var)), Some(bin.clone()), "found on PATH");
+        assert_eq!(program_path(Some(gone), Some("/nope".into())), None, "not found anywhere: no launcher");
+        assert_eq!(program_path(None, None), None);
+        // A path that would need quoting is not used.
+        let spaced = temp_dir("with space");
+        std::fs::write(spaced.join("smartconnect-mirror"), b"x").unwrap();
+        assert_eq!(program_path(Some(spaced.join("smartconnect-mirror")), None), None);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&spaced);
     }
 
     #[test]

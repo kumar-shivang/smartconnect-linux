@@ -223,7 +223,10 @@ default sinks (`xvimagesink`, `glimagesink`) give; a native Wayland sink (`MIRRO
 has no X11 class to set. The first window of an app can show the gear for a second until the shell has
 read the new launcher. An app shows its own icon once the phone has sent it with a stream invite or the
 icon download has run; until then it shows the Smart Connect icon. A launcher you don't want can simply
-be deleted; it is written again the next time the app streams.
+be deleted; it is written again the next time the app streams. GNOME ignores a launcher whose
+`Exec=` program it cannot find (its `$PATH` has no `~/.local/bin`), so the viewer writes the
+absolute path to its own program; if you moved or reinstalled the program and an icon turns into a gear,
+start the stream again so the launcher is rewritten with the current path.
 
 **The window never appears, and nothing is logged for about 15 s.** The phone gave up silently.
 Possible causes:
