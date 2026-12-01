@@ -739,7 +739,10 @@ over WebRTC straight to the helper, which decodes it to 1280x720 YUY2 at 30 fps.
 PipeWire camera node named "Phone Camera (Smart Connect)".
 
 - **From the phone:** tap the **Webcam** tile. The daemon starts `smartconnect-webcam --answer`,
-  which logs to `$XDG_RUNTIME_DIR/smartconnectd/smartconnect-webcam.log`.
+  which logs to `$XDG_RUNTIME_DIR/smartconnectd/smartconnect-webcam.log`. Every 5 s it prints the
+  decoded frames and frame rate, and the video track's packets lost, retransmission requests (NACK)
+  and keyframe requests so far (for example `frames: 1500 total, 30.0 fps, decoded size 1280x720; lost 2,
+  nack 31, keyframe requests 0`): a rising keyframe count means the picture was damaged and repaired.
 - **From the PC:**
 
   ```sh
@@ -1192,7 +1195,9 @@ smartconnect-webcam [--start | --stop | --check | --test-pattern [SECONDS]
 | `--device /dev/videoN` | A specific loopback device. Real cameras are refused. |
 | `--size WxH` | Output size (default 1280x720). |
 
-Environment variables: `SMARTCONNECT_WEBCAM_OUTPUT` and `SMARTCONNECT_WEBCAM_DEVICE` (defaults for
+Environment variables: `SMARTCONNECT_WEBCAM_LATENCY` (milliseconds, 0-10000: the longest a missing packet
+may hold the picture while its retransmission is awaited; default is webrtcbin's 200),
+`SMARTCONNECT_WEBCAM_OUTPUT` and `SMARTCONNECT_WEBCAM_DEVICE` (defaults for
 `--output` and `--device`), `SMARTCONNECT_WEBCAM_DECODER` (H.264 decoder element) and
 `SMARTCONNECT_WEBCAM_FORMAT` (output pixel format, default `YUY2`).
 

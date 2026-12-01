@@ -210,6 +210,18 @@ pub fn h264_only(sdp: &str) -> String {
     if h264.is_empty() {
         return sdp.to_owned();
     }
+    // The retransmission (RTX) payload types that repair a kept H.264 type (`a=fmtp:<rtx> apt=<h264>`):
+    // without them the phone has nothing to resend a lost packet with.
+    let rtx: Vec<&str> = lines
+        .iter()
+        .filter_map(|l| l.strip_prefix("a=fmtp:"))
+        .filter_map(|r| {
+            let (pt, params) = r.split_once(' ')?;
+            let apt = params.split(';').find_map(|p| p.trim().strip_prefix("apt="))?;
+            h264.contains(&apt).then_some(pt)
+        })
+        .collect();
+    let kept: Vec<&str> = h264.iter().chain(rtx.iter()).copied().collect();
     fn pt_of(l: &str) -> Option<&str> {
         ["a=rtpmap:", "a=fmtp:", "a=rtcp-fb:"].iter().find_map(|p| l.strip_prefix(p)).and_then(|r| r.split(' ').next())
     }
@@ -224,10 +236,10 @@ pub fn h264_only(sdp: &str) -> String {
         }
         if l.starts_with("m=video") {
             let parts: Vec<&str> = l.split(' ').collect();
-            let keep: Vec<&str> = parts[3..].iter().copied().filter(|pt| h264.contains(pt)).collect();
+            let keep: Vec<&str> = parts[3..].iter().copied().filter(|pt| kept.contains(pt)).collect();
             out.push(format!("{} {}", parts[..3].join(" "), keep.join(" ")));
         } else if in_video && let Some(pt) = pt_of(l) {
-            if h264.contains(&pt) {
+            if kept.contains(&pt) {
                 out.push(l.to_owned());
             }
         } else {
@@ -466,16 +478,18 @@ a=mid:0\r\na=rtpmap:127 H264/90000\r\na=fmtp:127 packetization-mode=1;profile-le
 
     #[test]
     fn trims_offer_to_h264_and_reads_mids() {
-        let offer = "v=0\r\na=group:BUNDLE 0 1\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 97 98\r\na=mid:0\r\n\
+        let offer = "v=0\r\na=group:BUNDLE 0 1\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 97 98 99\r\na=mid:0\r\n\
 a=extmap:3 urn:3gpp:video-orientation\r\na=rtpmap:96 H265/90000\r\na=rtcp-fb:96 nack\r\n\
 a=rtpmap:97 H264/90000\r\na=fmtp:97 profile-level-id=42e01f\r\na=rtpmap:98 rtx/90000\r\na=fmtp:98 apt=96\r\n\
+a=rtpmap:99 rtx/90000\r\na=fmtp:99 apt=97\r\n\
 m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:1\r\n";
         let out = h264_only(offer);
-        assert!(out.contains("m=video 9 UDP/TLS/RTP/SAVPF 97\r\n"));
+        assert!(out.contains("m=video 9 UDP/TLS/RTP/SAVPF 97 99\r\n"), "H.264 and the RTX type that repairs it: {out}");
         assert!(out.contains("a=rtpmap:97 H264/90000"));
+        assert!(out.contains("a=rtpmap:99 rtx/90000") && out.contains("a=fmtp:99 apt=97"));
         assert!(!out.contains("H265"));
         assert!(!out.contains("video-orientation"));
-        assert!(!out.contains("a=fmtp:98"));
+        assert!(!out.contains("a=fmtp:98") && !out.contains("a=rtpmap:98"), "the RTX type of the dropped codec goes with it");
         assert!(out.contains("m=application"));
         assert_eq!(mids(&out), vec!["0".to_owned(), "1".to_owned()]);
     }

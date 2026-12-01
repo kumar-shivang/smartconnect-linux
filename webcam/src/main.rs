@@ -62,6 +62,43 @@ const START_TIMEOUT: Duration = Duration::from_secs(60);
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(10);
 const ICE_GRACE: Duration = Duration::from_secs(15);
 const STATS_EVERY: Duration = Duration::from_secs(5);
+/// RTP header extension carrying the transport-wide sequence number (congestion feedback).
+const TWCC_URI: &str = "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
+
+/// `SMARTCONNECT_WEBCAM_LATENCY=<ms>`: webrtcbin's jitterbuffer latency, the longest a missing packet may hold
+/// the picture while its retransmission is awaited. Unset or invalid keeps webrtcbin's own default (200 ms).
+fn latency_from_env() -> Option<u32> {
+    let v = std::env::var("SMARTCONNECT_WEBCAM_LATENCY").ok()?;
+    match v.trim().parse::<u32>() {
+        Ok(ms) if ms <= 10_000 => Some(ms),
+        _ => {
+            eprintln!("SMARTCONNECT_WEBCAM_LATENCY={v:?} ignored (want milliseconds, 0-10000)");
+            None
+        }
+    }
+}
+
+/// What the phone's video track has lost and asked for, from webrtcbin's receive-side statistics.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct RtpCounters {
+    lost: i64,
+    nack: u64,
+    fir: u64,
+}
+
+/// Reads the inbound video RTP entry of `webrtcbin`'s `get-stats` reply.
+fn rtp_counters(stats: &gst::StructureRef) -> Option<RtpCounters> {
+    for (_, v) in stats.iter() {
+        let Ok(s) = v.get::<gst::Structure>() else { continue };
+        let is_inbound = s.value("type").ok().and_then(|t| t.serialize().ok()).is_some_and(|t| t.contains("inbound-rtp"));
+        if !is_inbound {
+            continue;
+        }
+        let num = |k: &str| s.value(k).ok().and_then(|x| x.serialize().ok()).and_then(|x| x.parse::<i64>().ok());
+        return Some(RtpCounters { lost: num("packets-lost").unwrap_or(0), nack: num("nack-count").unwrap_or(0).max(0) as u64, fir: num("fir-count").unwrap_or(0).max(0) as u64 });
+    }
+    None
+}
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -289,6 +326,24 @@ impl Rtc {
         let pipeline = gst::Pipeline::with_name("smartconnect-webcam");
         let webrtc = gst::ElementFactory::make("webrtcbin").property_from_str("bundle-policy", "max-bundle").build()?;
         pipeline.add(&webrtc)?;
+        if let Some(ms) = latency_from_env() {
+            webrtc.set_property("latency", ms);
+        }
+        // Without this webrtcbin answers `transport-cc` feedback but no `a=extmap` for the transport-wide
+        // sequence number, so the phone's encoder gets no bandwidth feedback (and throttles), and without
+        // `do-nack` and the RTX type a lost packet is never resent. A receive-only video transceiver made
+        // before the offer, with the extension in its codec preferences, fixes both.
+        let video_prefs = gst::Caps::builder("application/x-rtp")
+            .field("media", "video")
+            .field("encoding-name", "H264")
+            .field("clock-rate", 90000i32)
+            .field("rtcp-fb-nack-pli", true)
+            .field("rtcp-fb-transport-cc", true)
+            .field("extmap-4", TWCC_URI)
+            .build();
+        let video: gst_webrtc::WebRTCRTPTransceiver =
+            webrtc.emit_by_name("add-transceiver", &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &video_prefs]);
+        video.set_property("do-nack", true);
         let rtc = Arc::new(Rtc {
             d,
             quality,
@@ -350,7 +405,7 @@ impl Rtc {
         }
         println!("video arriving: {caps}");
         let desc = format!(
-            "queue ! rtph264depay ! h264parse ! {} name=dec ! {}",
+            "queue ! rtph264depay request-keyframe=true ! h264parse ! {} name=dec ! {}",
             pick_decoder(),
             output_chain(&self.out, self.size)
         );
@@ -371,6 +426,18 @@ impl Rtc {
             (st.mids.get(mline as usize).cloned().unwrap_or_else(|| mline.to_string()), st.session_id)
         };
         self.d.send(proto::candidate(sid, &mid, mline, candidate));
+    }
+
+    /// The video track's loss and request counters, or `None` while there is no inbound track or webrtcbin
+    /// does not answer in time (this runs on the session's own loop, so it never waits long).
+    fn rtp_counters(&self) -> Option<RtpCounters> {
+        let (tx, rx) = mpsc::channel();
+        let p = gst::Promise::with_change_func(move |reply| {
+            let counters = reply.ok().flatten().and_then(rtp_counters);
+            let _ = tx.send(counters);
+        });
+        self.webrtc.emit_by_name::<()>("get-stats", &[&None::<gst::Pad>, &p]);
+        rx.recv_timeout(Duration::from_millis(300)).ok().flatten()
     }
 
     fn add_remote_candidate(&self, mline: u32, candidate: &str) {
@@ -604,7 +671,11 @@ impl Session {
                 return self.finish("the WebRTC connection dropped", true, 1);
             }
             if self.last_stats.elapsed() >= STATS_EVERY {
-                println!("{}", rtc.stats.line(self.last_stats.elapsed().as_secs_f64()));
+                let line = rtc.stats.line(self.last_stats.elapsed().as_secs_f64());
+                match rtc.rtp_counters() {
+                    Some(c) => println!("{line}; lost {}, nack {}, keyframe requests {}", c.lost, c.nack, c.fir),
+                    None => println!("{line}"),
+                }
                 self.last_stats = Instant::now();
             }
         }
@@ -906,4 +977,47 @@ fn main() -> Result<()> {
         other => bail!("unknown option {other}\n{USAGE}"),
     };
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(kind: &str, fields: &[(&str, i64)]) -> gst::Structure {
+        let mut b = gst::Structure::builder("application/x-webrtc-stats").field("type", kind);
+        for (k, v) in fields {
+            b = b.field(*k, *v as i32);
+        }
+        b.build()
+    }
+
+    #[test]
+    fn the_counters_come_from_the_inbound_rtp_entry_only() {
+        gst::init().unwrap();
+        let stats = gst::Structure::builder("application/x-webrtc-stats")
+            .field("pair", entry("candidate-pair", &[("packets-lost", 99)]))
+            .field("video", entry("inbound-rtp", &[("packets-lost", 7), ("nack-count", 40), ("fir-count", 2)]))
+            .build();
+        assert_eq!(rtp_counters(&stats), Some(RtpCounters { lost: 7, nack: 40, fir: 2 }));
+        let none = gst::Structure::builder("application/x-webrtc-stats").field("pair", entry("candidate-pair", &[])).build();
+        assert_eq!(rtp_counters(&none), None, "no inbound track yet");
+        // A negative loss count (RTP allows duplicates to push it below zero) is kept, request counters are not negative.
+        let dup = gst::Structure::builder("application/x-webrtc-stats").field("v", entry("inbound-rtp", &[("packets-lost", -3), ("nack-count", -1)])).build();
+        assert_eq!(rtp_counters(&dup), Some(RtpCounters { lost: -3, nack: 0, fir: 0 }));
+    }
+
+    #[test]
+    fn the_latency_variable_is_validated() {
+        // SAFETY: tests in this crate do not read this variable concurrently.
+        unsafe {
+            std::env::set_var("SMARTCONNECT_WEBCAM_LATENCY", "500");
+            assert_eq!(latency_from_env(), Some(500));
+            std::env::set_var("SMARTCONNECT_WEBCAM_LATENCY", "soon");
+            assert_eq!(latency_from_env(), None);
+            std::env::set_var("SMARTCONNECT_WEBCAM_LATENCY", "99999");
+            assert_eq!(latency_from_env(), None);
+            std::env::remove_var("SMARTCONNECT_WEBCAM_LATENCY");
+        }
+        assert_eq!(latency_from_env(), None);
+    }
 }

@@ -234,6 +234,16 @@ PC → phone, acted on when `data.cmd` is 0 or 1 (OBSERVED, phone app):
 
 ## Pitfalls
 
+0. **Answer the congestion-control extension, keep RTX, and ask for keyframes.** The phone offers `transport-cc` (with the
+   transport-wide-cc header extension, `extmap` 4), `goog-remb`, `nack`, `nack pli`, `ccm fir` and an RTX type per codec,
+   the same as for [app streaming](mirroring.md#webrtc-details). With GStreamer's `webrtcbin` the first answer lists
+   `a=rtcp-fb:… transport-cc` but no `a=extmap` and no RTX unless the video transceiver is created first (`add-transceiver`,
+   receive-only) with codec preferences carrying `extmap-4` (the transport-wide-cc URI) and `do-nack` set; the SDP filter must
+   also keep the RTX payload type whose `apt=` is the answered H.264 type. Without the extension the phone's encoder gets no
+   bandwidth feedback, and without RTX a lost packet is never resent; the depayloader should request a keyframe after loss it
+   cannot repair (`rtph264depay request-keyframe=true`). A session log showed the first answer without the extension and RTX
+   and the answers after the phone's re-offers (camera switch) with them (OBSERVED); the same effect was measured on the
+   mirror stream. Not yet measured on this stream.
 1. **`isReply` must be absent** in a PC-initiated `cmd 0`; the phone tells request and reply apart by
    the key's presence, not its value (OBSERVED, phone app).
 2. **Heartbeat.** Send `cmd 13` well inside 30 s, or the phone stops the camera.
