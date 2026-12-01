@@ -80,6 +80,11 @@ enum Cmd {
     Subscribe,
     /// Show a fresh pairing QR (for a new phone).
     Pair,
+    /// The phone's media audio on this PC's speakers, over Bluetooth.
+    Audio {
+        #[command(subcommand)]
+        action: AudioAction,
+    },
     /// Send files to the connected phone (like the phone's own Send files).
     Send {
         /// The files to send.
@@ -88,6 +93,21 @@ enum Cmd {
         /// Also report the outcome as a desktop notification (for file-manager menus).
         #[arg(long)]
         notify: bool,
+    },
+}
+
+#[derive(clap::Subcommand)]
+enum AudioAction {
+    /// Print whether the phone's audio is connected (JSON).
+    Status,
+    /// Connect the phone's audio to this PC (its media plays on this PC).
+    On,
+    /// Disconnect the phone's audio.
+    Off,
+    /// Connect the phone's audio automatically whenever the phone connects (`on`/`off`).
+    Auto {
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
     },
 }
 
@@ -108,6 +128,15 @@ async fn main() -> Result<()> {
             Cmd::Status => "status",
             Cmd::Subscribe => "subscribe",
             Cmd::Pair => "pair",
+            Cmd::Audio { action } => {
+                let line = match action {
+                    AudioAction::Status => r#"{"cmd":"audio_status"}"#.to_owned(),
+                    AudioAction::On => r#"{"cmd":"audio_connect"}"#.to_owned(),
+                    AudioAction::Off => r#"{"cmd":"audio_disconnect"}"#.to_owned(),
+                    AudioAction::Auto { state } => format!(r#"{{"cmd":"audio_auto","on":{}}}"#, state == "on"),
+                };
+                return smartconnect::control::request(&line).await;
+            }
         };
         return smartconnect::control::request(cmd).await;
     }

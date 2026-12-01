@@ -75,7 +75,11 @@ async fn handle(daemon: Arc<Daemon>, stream: UnixStream) -> Result<()> {
                     }
                 }
             }
-            let reply = json_command(&daemon, &v);
+            // Bluetooth calls are async and can take seconds: they are answered here, not in json_command.
+            let reply = match crate::phone_audio::command(&daemon, &v).await {
+                Some(reply) => reply,
+                None => json_command(&daemon, &v),
+            };
             wr.write_all(format!("{reply}\n").as_bytes()).await?;
             continue;
         }

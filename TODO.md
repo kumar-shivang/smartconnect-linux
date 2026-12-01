@@ -59,7 +59,7 @@ and [docs/](docs/) for details.
   - **Display-session audio (svc 202)** — PC→phone Opus in a phone-as-display session. Already done.
   - **Bluetooth A2DP sink** — the everyday "phone media plays on the PC speakers," over classic BT
     A2DP (no WS). On Linux this is nearly free: BlueZ A2DP-sink profile + PipeWire `module-bluez5`;
-    the phone routes to it via its "Desktop" audio output. **Lowest-effort — build this first.**
+    the phone routes to it via its "Desktop" audio output. **Phone→PC is done** (`smartconnectd audio`, the Phone tab switch; the PC starts the connection, the phone is not asked): see `docs/usage.md#phone-audio-on-this-pc`. Left here: volume sync and audio-out selection.
   - **R4 Audio Stream = service 21** — bidirectional PC↔phone audio independent of a display session
     (Opus over WebRTC, or SRTP-over-superlink; `protocol:int` selects). Beans fully recovered
     (`R4AudioData.PeerStart/SetParameters/WebRTC/StateChange/StartSuccessful`), but the numeric cmd

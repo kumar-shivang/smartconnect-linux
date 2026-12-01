@@ -446,6 +446,19 @@ keys"; usually under *System → Keyboard → Physical keyboard* or *Accessibili
 - For debugging, the last WebRTC offer and answer are written to
   `$XDG_RUNTIME_DIR/smartconnect-display.offer.sdp` and `…answer.sdp`.
 
+## Phone audio
+
+- **"Bluetooth is off on this PC":** switch Bluetooth on (the daemon never does it for you).
+- **"No paired phone with Bluetooth audio found":** pair the phone with the PC in the system's Bluetooth
+  settings (that is separate from pairing in Smart Connect), and keep the phone's Bluetooth on. The phone is
+  matched by the name Smart Connect knows it by, else by the one paired device that has phone-only
+  Bluetooth services; if both fail, connect Smart Connect once.
+- **"Several paired devices could be the phone":** two paired devices have the phone's name; remove the
+  old pairing in the Bluetooth settings.
+- **It connects but there is no sound:** pick the phone's sink in your sound settings (`pactl list sinks
+  short` shows a `bluez_output…` sink), and check that PipeWire's Bluetooth plugin is installed
+  (`libspa-0.2-bluetooth` on Debian and Ubuntu, `pipewire-pulse` plus `bluez` elsewhere).
+
 ## Webcam
 
 - **No camera shows up in your app:** start the webcam first, then the app. Many apps only list

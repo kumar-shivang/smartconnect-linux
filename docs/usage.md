@@ -26,7 +26,7 @@ Status keys used on this page, the same as in the [README](../README.md#feature-
 | Front-end | What it can do |
 |---|---|
 | The Smart Connect app on the phone | Pair (scan the QR), Connect, Disconnect, and the tiles on the PC's device page (App streaming, Cross Control, PC lock, Hotspot, Webcam). Starting the PC's screen on the phone. |
-| GTK app (`smartconnect-gui`, **Smart Connect** in the app launcher) | A header **device menu** (left of the title) shows the connected device and holds *Pair new phone…*, *Preferences* (the *Start at login* switch) and *Connect/Disconnect*. A view switcher has five pages. *Phone*: a phone card (wallpaper, name, an inline battery / Wi-Fi / mobile / Bluetooth row, and **Mirror screen**), an unread-messages shortcut, a Cross Control switch with an edge picker, and, while the phone camera is not yet a real `/dev/video` device, a **Phone camera** notice with a **Set up…** button (see [Phone as a webcam](#phone-as-a-webcam)). While the phone is away the card keeps showing the last connected phone (dimmed last-known values, "last connected …") with a **Connect** button; with no phone paired it offers **Pair a phone**. If the Smart Connect service isn't running, the window says so, shows the last phone, and has a **Start service** button. *Apps*: a search box, Recent chips and an icon grid to stream single phone apps. *Display*: the phone as a second monitor or a copy of your screen (Layout / Experimental / Advanced groups). *Files*: mount the phone's storage, quick-folder shortcuts, and storage settings. *Notifications*: notifications grouped under *Today* with reply boxes, a ⋯ menu (*Open on phone*, *Dismiss*, *Mute app*) and per-app mute. Pairing opens in a dialog. In a narrow window the page switcher moves to the bottom. It also puts a [tray icon](#tray-icon-and-background-running) in the system tray and starts the daemon when you open it. |
+| GTK app (`smartconnect-gui`, **Smart Connect** in the app launcher) | A header **device menu** (left of the title) shows the connected device and holds *Pair new phone…*, *Preferences* (the *Start at login* switch) and *Connect/Disconnect*. A view switcher has five pages. *Phone*: a phone card (wallpaper, name, an inline battery / Wi-Fi / mobile / Bluetooth row, and **Mirror screen**), an unread-messages shortcut, a **Phone audio** switch (the phone's media on this PC's speakers), a Cross Control switch with an edge picker, and, while the phone camera is not yet a real `/dev/video` device, a **Phone camera** notice with a **Set up…** button (see [Phone as a webcam](#phone-as-a-webcam)). While the phone is away the card keeps showing the last connected phone (dimmed last-known values, "last connected …") with a **Connect** button; with no phone paired it offers **Pair a phone**. If the Smart Connect service isn't running, the window says so, shows the last phone, and has a **Start service** button. *Apps*: a search box, Recent chips and an icon grid to stream single phone apps. *Display*: the phone as a second monitor or a copy of your screen (Layout / Experimental / Advanced groups). *Files*: mount the phone's storage, quick-folder shortcuts, and storage settings. *Notifications*: notifications grouped under *Today* with reply boxes, a ⋯ menu (*Open on phone*, *Dismiss*, *Mute app*) and per-app mute. Pairing opens in a dialog. In a narrow window the page switcher moves to the bottom. It also puts a [tray icon](#tray-icon-and-background-running) in the system tray and starts the daemon when you open it. |
 | Noctalia plugin | Bar pill with battery level. Panel with the phone card (wallpaper, battery, signal, unread count), Connect/Disconnect, the pairing QR, Mirror screen, Cross Control with an edge selector, Phone as display with an Extend/Duplicate switch, a Phone files tile (mount, open, unmount), and recent notifications with reply boxes and mute buttons. Settings for the display, the phone files and the muted apps. An [IPC target](#noctalia-ipc) for keybindings. |
 | CLI | `smartconnectd` with `status`, `subscribe`, `connect`, `disconnect` or `pair`, plus the helper programs. See the [reference](#command-line-reference). |
 | Your own scripts | The [control socket API](control-socket-api.md). |
@@ -790,6 +790,44 @@ PipeWire camera node named "Phone Camera (Smart Connect)".
   Without it, the camera is only offered as a PipeWire camera, which only PipeWire-aware apps see.
   All options are in the [reference](#smartconnect-webcam).
 
+## Phone audio on this PC
+
+Status: 🟡 the Bluetooth route is verified on a phone; the Smart Connect switch and command are
+being tried on a device
+
+The phone's media (music, video) can play through this PC's speakers. It goes over Bluetooth (A2DP),
+not Wi-Fi, in one direction: phone to PC. Nothing is installed on the phone, and the phone doesn't
+need to be asked in its own menus: the PC starts the Bluetooth connection.
+
+- **Needs:** Bluetooth on at the PC with BlueZ and PipeWire's (or PulseAudio's) Bluetooth audio, so
+  the PC offers itself as an *Audio Sink*; the phone **paired with the PC in the system's Bluetooth
+  settings** (separate from pairing in Smart Connect) and its Bluetooth on.
+- **GTK app:** the **Phone** tab shows **Phone audio** while a phone is paired: **Play phone audio on
+  this PC** switches it on and off, **Turn on with the phone** does it whenever the phone connects to
+  Smart Connect. The line under the switch says what is wrong when it is not available (Bluetooth off,
+  phone not paired for audio, several paired devices that could be the phone).
+- **Command line:**
+
+  ```sh
+  smartconnectd audio status   # JSON: available, connected, auto, the phone
+  smartconnectd audio on       # connect the phone's audio to this PC
+  smartconnectd audio off      # disconnect it
+  smartconnectd audio auto on  # (or off) connect whenever the phone connects to Smart Connect
+  ```
+
+- **How it works:** the daemon finds the phone among BlueZ's paired devices: by the name Smart Connect
+  knows it by (name or model), else by the address it remembered, else the one paired device that offers
+  an *Audio Source* and a phone-only service (so the first use works before Smart Connect has told it the
+  phone's name). It remembers the address in
+  `<state dir>/phone-audio.json`, and connects or disconnects just that profile. PipeWire then shows
+  a sink for the phone and Android sends its media there. The phone's other Bluetooth uses and the
+  Bluetooth wake are not touched.
+- **"On" means BlueZ has an audio connection to the phone** (an audio transport exists), not just a
+  Bluetooth link. Turning the audio off on the phone's own Bluetooth screen therefore also turns the
+  switch off, within a few seconds.
+- **Not covered:** audio from the PC to the phone (a display session's audio is separate), volume
+  sync, and two-way audio.
+
 ## Browsing the phone's files
 
 With `smartconnectd` running and the phone connected, mount the phone's storage as a folder:
@@ -1028,6 +1066,7 @@ over the control socket and prints the JSON reply.
 | `connect` | Connect to the paired phone now (Wi-Fi, then Bluetooth LE). Usually a few seconds; at worst about a minute (two 30 s Bluetooth scans). If it fails, the daemon keeps retrying in the background. |
 | `disconnect` | Close the current session and stay disconnected until the next Connect. |
 | `pair` | Make a fresh pairing QR. Prints the SVG path. |
+| `audio status` / `on` / `off` / `auto on\|off` | The phone's media audio on this PC over Bluetooth (see [Phone audio](#phone-audio-on-this-pc)). |
 
 ### `smartconnect-mirror`
 

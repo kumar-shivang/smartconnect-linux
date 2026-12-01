@@ -128,6 +128,10 @@ for line in watch:
 | [`reply`](#reply) | JSON | yes | `ok` + `message` |
 | [`notif_mute`](#notif_mute) | JSON | no | `ok` + `muted` |
 | [`sms_state`](#sms_state) | JSON | no | SMS snapshot |
+| [`audio_status`](#audio_status) | JSON | no | `ok` + `available` + `connected` + `auto` + `phone` + `message` |
+| [`audio_connect`](#audio_status) | JSON | no | the same, `ok:false` + `message` on failure |
+| [`audio_disconnect`](#audio_status) | JSON | no | the same |
+| [`audio_auto`](#audio_status) | JSON | no | the same |
 | [`sms_threads`](#sms_threads) | JSON | yes | `ok` + `enabled` + `threads` |
 | [`sms_thread`](#sms_thread) | JSON | yes | `ok` + `thread` + `messages` |
 | [`sms_send`](#sms_send) | JSON | yes | `ok` + `message` + `requestId` + `to` |
@@ -390,6 +394,27 @@ The whole cache. Works without a connected phone. This reply has no `ok` field.
 | `sims` | The phone's own number and SIM info as it sent it, or `null`. |
 | `send_availability` | The phone's "can send" answer as it sent it, or `null`. |
 | `send_results` | Up to 20 recent send acknowledgements, newest first: `{"cmd":5,"data":{"requestId":…}}` (accepted) and `{"cmd":6,"data":{"requestId":…,"status":…,…}}` (result). |
+
+#### `audio_status`
+
+The phone's media audio on this PC over Bluetooth (A2DP). `audio_status` reads it; `audio_connect` and
+`audio_disconnect` connect or disconnect the phone's *Audio Source* profile (they can take up to about 20 s
+while the phone answers); `audio_auto` (`on`: bool) turns on connecting automatically when the phone
+connects to Smart Connect. All four answer with the status. The phone is found among BlueZ's paired devices
+by the name Smart Connect knows it by, and its address is remembered in `<state dir>/phone-audio.json`.
+
+```
+→ {"cmd":"audio_status"}
+← {"ok":true,"available":true,"connected":false,"auto":false,"phone":{"name":"<phone name>","address":"<bluetooth address>"},"message":"The phone's audio is not connected"}
+→ {"cmd":"audio_connect"}
+← {"ok":true,"available":true,"connected":true,"auto":false,"phone":{…},"message":"The phone's audio is connected to this PC"}
+→ {"cmd":"audio_auto","on":true}
+```
+
+`available:false` carries the reason in `message` (Bluetooth off, no paired phone with audio, several
+candidates); `phone` is then absent. `connected` means BlueZ has an audio transport for the phone (the audio
+profile is connected), not just a Bluetooth link; `audio_connect` and `audio_disconnect` answer only after the
+transport has appeared or gone (up to 4 s), so the state they report is the settled one.
 
 #### `sms_threads`
 

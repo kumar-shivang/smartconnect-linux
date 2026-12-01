@@ -164,6 +164,7 @@ Noctalia Shell on Arch Linux. Other phones, app versions and desktops may behave
 
 | Feature | Status | Notes |
 |---|---|---|
+| Phone audio on this PC (Bluetooth) | 🟡 | `smartconnectd audio on\|off\|auto` and a **Phone audio** switch on the GTK app's Phone tab: the PC connects the paired phone's Bluetooth audio, so its media plays through this PC's speakers. The Bluetooth route is verified on a phone; the switch is being tried. One direction only (phone to PC). |
 | Phone as a webcam | ✅ | `smartconnect-webcam`: the phone camera as a v4l2loopback device (shows up in every app) or, without it, a PipeWire camera. Switching between the front and back camera keeps the stream. 1280×720 at 30 fps, set by the phone. |
 | Webcam quality setting | 🟡 | `--quality low\|medium\|high\|max` or `webcam.json`: the bitrate the phone may encode at (default `high`, 8 Mbit/s). |
 

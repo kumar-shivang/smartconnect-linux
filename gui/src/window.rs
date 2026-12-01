@@ -23,6 +23,7 @@ use crate::messages::MessagesPage;
 use crate::sharehub::ShareHubPage;
 use crate::mirror::{Exit, Mirror};
 use crate::tray;
+use crate::phoneaudio::AudioRows;
 use crate::webcam::{self, Notice};
 
 const SIGNAL_WORDS: [&str; 6] = ["None", "Very weak", "Weak", "Fair", "Good", "Excellent"];
@@ -182,6 +183,8 @@ struct PhonePage {
     webcam_group: adw::PreferencesGroup,
     webcam_row: adw::ActionRow,
     webcam_button: gtk::Button,
+    /// "Phone audio": the phone's media on this PC's speakers, over Bluetooth.
+    audio: AudioRows,
 }
 
 /// The root "Smart Connect service isn't running" page.
@@ -458,7 +461,9 @@ impl PhonePage {
             .margin_end(12)
             .build();
         column.append(&hero);
+        let audio = AudioRows::build();
         column.append(&unread_card);
+        column.append(&audio.group);
         column.append(&cross_group);
         column.append(&webcam_group);
 
@@ -485,6 +490,7 @@ impl PhonePage {
             webcam_group,
             webcam_row,
             webcam_button,
+            audio,
         };
         (page, page_scroller(&column, 1400).upcast())
     }
@@ -752,6 +758,31 @@ impl Ui {
             if let Some(ui) = weak.upgrade() {
                 ui.toggle_mirror();
             }
+        });
+        // Phone audio: the two switches, and a light poll (Bluetooth can change without us).
+        let weak = Rc::downgrade(self);
+        self.phone.audio.row.connect_active_notify(move |row| {
+            if let Some(ui) = weak.upgrade() {
+                if ui.phone.audio.is_user_change() && !ui.phone.audio.is_busy() {
+                    ui.set_audio(row.is_active());
+                }
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.phone.audio.auto_row.connect_active_notify(move |row| {
+            if let Some(ui) = weak.upgrade() {
+                if ui.phone.audio.is_user_change() && !ui.phone.audio.is_busy() {
+                    ui.set_audio_auto(row.is_active());
+                }
+            }
+        });
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_seconds_local(5, move || match weak.upgrade() {
+            Some(ui) => {
+                ui.refresh_audio();
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
         });
         let weak = Rc::downgrade(self);
         self.phone.webcam_button.connect_clicked(move |_| {
@@ -1226,6 +1257,49 @@ impl Ui {
         }
     }
 
+    /// Asks the daemon for the phone-audio state and shows it (skipped while a command runs or the group is hidden).
+    fn refresh_audio(self: &Rc<Self>) {
+        let a = &self.phone.audio;
+        if !a.group.is_visible() || a.is_busy() {
+            return;
+        }
+        self.audio_command(r#"{"cmd":"audio_status"}"#.to_owned(), None);
+    }
+
+    fn set_audio(self: &Rc<Self>, on: bool) {
+        let line = serde_json::json!({ "cmd": if on { "audio_connect" } else { "audio_disconnect" } }).to_string();
+        self.audio_command(line, Some(if on { "Connecting…" } else { "Disconnecting…" }));
+    }
+
+    fn set_audio_auto(self: &Rc<Self>, on: bool) {
+        self.audio_command(serde_json::json!({ "cmd": "audio_auto", "on": on }).to_string(), Some("Saving…"));
+    }
+
+    /// Sends one audio command off the UI thread and shows the reply; `busy` locks the switches meanwhile.
+    fn audio_command(self: &Rc<Self>, line: String, busy: Option<&'static str>) {
+        if let Some(text) = busy {
+            self.phone.audio.set_busy(text);
+        }
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || daemon::command(&line)).await;
+            let Some(ui) = weak.upgrade() else { return };
+            if busy.is_none() && ui.phone.audio.is_busy() {
+                return; // a switch was used while we were asking: its own reply decides
+            }
+            match result {
+                Ok(Ok(reply)) => {
+                    ui.phone.audio.apply(&reply.raw);
+                    if busy.is_some() && !reply.ok {
+                        ui.toast(&reply.message);
+                    }
+                }
+                Ok(Err(e)) => ui.phone.audio.apply_error(&e),
+                Err(_) => ui.phone.audio.apply_error("the request failed"),
+            }
+        });
+    }
+
     /// Runs `smartconnect-webcam --setup` off the UI thread; the desktop's own password dialog appears.
     fn setup_webcam(self: &Rc<Self>) {
         let button = &self.phone.webcam_button;
@@ -1279,6 +1353,7 @@ impl Ui {
         drop(st);
         set_dimmed(&p.thumb, state != PhoneState::Connected);
         self.refresh_webcam_notice(state != PhoneState::Unpaired);
+        p.audio.group.set_visible(state != PhoneState::Unpaired);
 
         // Name and state line. A daemon restart forgets the name until the phone reconnects: use ours.
         let name = s.name.clone().filter(|n| !n.is_empty()).or_else(|| last.name.clone());

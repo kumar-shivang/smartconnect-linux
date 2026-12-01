@@ -17,6 +17,7 @@ mod prefs;
 mod setup;
 mod share;
 mod tray;
+mod phoneaudio;
 mod webcam;
 mod window;
 
