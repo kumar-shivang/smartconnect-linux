@@ -355,11 +355,19 @@ page · 🟡 window resize
 Each phone app opens in its own Linux window, titled after the app (for example
 "Calculator — Phone"). On the phone, each streamed app runs on its own virtual display.
 
-The window carries the app's own icon in the dock and task switcher: the one the phone sends with the
-stream, or the one the icon download saved (`~/.cache/smartconnect-linux/app-icons/`). The phone's
-views (the whole-screen mirror, Mobile desktop and Virtual phone) and an app without an icon get
-icons drawn for Smart Connect. The icon and the window's class (its name in the dock) are set on
-the X11 window, so they apply to the viewer's default X11 windows, with any video sink.
+The window carries the app's own icon and name in the dock and task switcher: the icon the phone
+sends with the stream, or the one the icon download saved (`~/.cache/smartconnect-linux/app-icons/`).
+The phone's views (the whole-screen mirror, Mobile desktop and Virtual phone) and an app without an
+icon get icons drawn for Smart Connect.
+
+How: the viewer sets the X11 window's icon (`_NET_WM_ICON`, which KDE, XFCE and most window managers
+show) and, for GNOME, writes a hidden launcher `smartconnect.stream.<app>.desktop` into
+`~/.local/share/applications/` and gives the window the matching class (GNOME Shell ignores a window's
+own icon and takes the name and icon from a launcher whose file name is the window's lowercase class).
+These launchers are not shown in menus. Because they exist, you can pin a streamed app to the dock and
+start its stream from there (`smartconnect-mirror --app <package>`; the Virtual phone's launcher opens
+the Smart Connect app). A launcher not used for three months is removed when the stream host starts.
+This applies to the viewer's X11 windows, with any video sink.
 
 - **From the PC:**
 

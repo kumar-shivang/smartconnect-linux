@@ -281,8 +281,11 @@ struct Session {
     flip: Mutex<Option<gst::Element>>,
     /// The video window's X11 id once known, and the title last written to it.
     xwin: Mutex<Option<(u32, String)>>,
-    /// The window (and the title used as its class) that already has our icon and class.
-    styled: Mutex<Option<(u32, String)>>,
+    /// The window that already has our icon and class.
+    styled: Mutex<Option<u32>>,
+    /// When this stream's launcher file was first written, and the name it carries (rewritten when the
+    /// title learns the app's name).
+    launcher: Mutex<Option<(Instant, String)>>,
     /// The video window found by its title (sinks that don't expose a handle), once known.
     found_win: Mutex<Option<u32>>,
     frames: Arc<Mutex<FrameTimes>>,
@@ -345,6 +348,7 @@ impl Session {
             flip: Mutex::new(None),
             xwin: Mutex::new(None),
             styled: Mutex::new(None),
+            launcher: Mutex::new(None),
             found_win: Mutex::new(None),
             frames: Arc::default(),
             framelog,
@@ -933,9 +937,8 @@ impl X11 {
     }
 
     /// Sets `WM_CLASS`. The sinks leave it at GStreamer's default, which desktops show as the
-    /// window's name; `class` is what they show instead (and they match it against app launchers, so
-    /// it must not be a bare app name a launcher could claim: ours always ends in "— Phone" or
-    /// "— Smart Connect").
+    /// window's name. `class` is the stream's launcher name (`winicon::window_class`): GNOME Shell
+    /// matches the window to that launcher, and shows its name and icon.
     fn set_class(&self, win: u32, instance: &str, class: &str) {
         use x11rb::connection::Connection as _;
         use x11rb::protocol::xproto::{AtomEnum, PropMode};
@@ -1081,24 +1084,41 @@ impl Session {
         self.st.lock().unwrap().window_turned = want;
     }
 
-    /// Gives the window its icon and class: the streamed app's own icon (or a drawn one for the
-    /// phone's views and for apps without one) instead of the sink's generic gear and "GStreamer".
-    /// Works for any sink, since the window is found by its title when the sink doesn't expose it.
+    /// Gives the stream a launcher (name and icon) and its window the matching class, instead of the
+    /// sink's generic gear and "GStreamer". The launcher file goes first and the class follows a moment
+    /// later, because the shell looks the class up as a launcher name when it is set. The window is found
+    /// the way resize finds it (GL handle, else a title search), so every sink works. `_NET_WM_ICON` is
+    /// set as well, for the desktops that show it (KDE, XFCE, ...).
     fn sync_x11_icon(&self, x: &X11) {
-        let Some(win) = self.window_id(x) else { return };
+        if self.sink.lock().unwrap().is_none() {
+            return;
+        }
+        let class = winicon::window_class(&self.pkg);
         let title = self.title.lock().unwrap().clone();
+        {
+            let mut l = self.launcher.lock().unwrap();
+            if l.as_ref().is_none_or(|(_, name)| *name != title) {
+                if let Some(icon) = winicon::icon_file(&self.pkg, &icons::icon_cache_dir(), &winicon::drawn_icon_dir()) {
+                    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("smartconnect-mirror"));
+                    let text = winicon::launcher_text(&title, &winicon::exec_line(&self.pkg, &exe), &icon);
+                    if let Err(e) = winicon::write_launcher(&winicon::launcher_dir(), &class, &text) {
+                        eprintln!("[{}] could not write the window launcher: {e}", self.sid);
+                    }
+                }
+                let since = l.as_ref().map_or_else(Instant::now, |(t, _)| *t);
+                *l = Some((since, title));
+            }
+        }
+        let Some(win) = self.window_id(x) else { return };
+        if self.launcher.lock().unwrap().as_ref().is_some_and(|(t, _)| t.elapsed() < Duration::from_millis(1500)) {
+            return;
+        }
         let mut styled = self.styled.lock().unwrap();
-        let (new_window, new_title) = match &*styled {
-            Some((w, t)) => (*w != win, *t != title),
-            None => (true, true),
-        };
-        if new_window {
+        if *styled != Some(win) {
             x.set_icon(win, &winicon::icon_for(&self.pkg, &icons::icon_cache_dir()));
+            x.set_class(win, "smartconnect-mirror", &class);
+            *styled = Some(win);
         }
-        if new_window || new_title {
-            x.set_class(win, "smartconnect-mirror", &title);
-        }
-        *styled = Some((win, title));
     }
 
     /// Applies the current title to the X11 window (finds the window the first time).
@@ -1943,6 +1963,10 @@ fn main() -> Result<()> {
     watch(&[1, 15, 17, actions::SERVICE_LOCAL_EVENTS], tx.clone())?;
     let d = Daemon::connect()?;
     let is_host = mode == "--host";
+    if is_host {
+        // Launchers of streams not opened for three months go; the ones in use are touched when written.
+        winicon::prune_launchers(&winicon::launcher_dir(), Duration::from_secs(90 * 24 * 3600));
+    }
     if is_host {
         serve_control(tx.clone())?;
     }

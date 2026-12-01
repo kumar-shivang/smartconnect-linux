@@ -215,12 +215,15 @@ BLE peripheral.
 
 ## Mirroring and app streaming
 
-**The dock shows a gear icon and "GStreamer" for a stream window.** Update to a build with window
-icons (the viewer now sets the icon and class itself). If it still shows a gear: the window must be an
-X11 (XWayland) window, which the default sinks (`xvimagesink`, `glimagesink`) give; a native Wayland
-sink (`MIRROR_SINK=waylandsink`) has no X11 properties to set. An app shows its own icon once the phone
-has sent it with a stream invite or the icon download has run (see *App streaming*); until then it
-shows the Smart Connect icon.
+**The dock shows a gear icon and "GStreamer" for a stream window.** The viewer gives each stream a
+hidden launcher (`~/.local/share/applications/smartconnect.stream.<app>.desktop`) and sets the window's
+class to match; GNOME Shell takes the name and icon from it (it ignores the window's own icon). Check
+that the launcher file exists for the app, and that the window is an X11 (XWayland) window, which the
+default sinks (`xvimagesink`, `glimagesink`) give; a native Wayland sink (`MIRROR_SINK=waylandsink`)
+has no X11 class to set. The first window of an app can show the gear for a second until the shell has
+read the new launcher. An app shows its own icon once the phone has sent it with a stream invite or the
+icon download has run; until then it shows the Smart Connect icon. A launcher you don't want can simply
+be deleted; it is written again the next time the app streams.
 
 **The window never appears, and nothing is logged for about 15 s.** The phone gave up silently.
 Possible causes:
