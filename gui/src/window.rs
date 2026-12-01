@@ -153,6 +153,19 @@ impl Stat {
     }
 }
 
+/// The notifications the Notifications tab lists: the daemon's, minus the ones dismissed in this app.
+fn visible_notification_count(notifications: &[Notification], dismissed: &HashSet<String>) -> usize {
+    notifications.iter().filter(|n| !dismissed.contains(&n.key)).count()
+}
+
+/// The Phone tab shortcut's text for `count` notifications.
+fn notification_card_text(count: usize) -> String {
+    match count {
+        1 => "1 notification".to_owned(),
+        n => format!("{n} notifications"),
+    }
+}
+
 struct PhonePage {
     /// The thumbnail's outer widget (dimmed while the phone is away).
     thumb: gtk::Widget,
@@ -1389,13 +1402,10 @@ impl Ui {
         }
         set_dimmed(&p.stats, state != PhoneState::Connected);
 
-        // Unread shortcut.
-        let unread = s.unread.unwrap_or(0).max(0);
-        p.unread_card.set_visible(state == PhoneState::Connected && unread > 0);
-        p.unread_label.set_label(&match unread {
-            1 => "1 unread message".to_owned(),
-            n => format!("{n} unread messages"),
-        });
+        // Notifications shortcut: the number the Notifications tab lists (and shows as its badge).
+        let count = visible_notification_count(&s.notifications, &self.state.borrow().dismissed);
+        p.unread_card.set_visible(state == PhoneState::Connected && count > 0);
+        p.unread_label.set_label(&notification_card_text(count));
 
         // The card's action: Mirror screen (connected, or a mirror still open), Connect (phone
         // away), or Pair a phone (none paired).
@@ -1664,6 +1674,8 @@ impl Ui {
         };
 
         let count = u32::try_from(notifications.len()).unwrap_or(u32::MAX);
+        // The Phone tab's shortcut shows the same number.
+        self.refresh_phone();
         self.notif_page.set_badge_number(count);
         self.notif_page.set_needs_attention(count > 0);
         self.notifs.empty.set_visible(notifications.is_empty());
@@ -2040,5 +2052,33 @@ impl NotifRow {
             label.set_label(&if muted { format!("Unmute {app}") } else { format!("Mute {app}") });
         }
         self.menu.set_tooltip_text(Some(if muted { "Muted · more actions" } else { "More actions" }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn note(key: &str) -> Notification {
+        Notification { key: key.to_owned(), ..Default::default() }
+    }
+
+    #[test]
+    fn the_phone_card_counts_what_the_notifications_tab_lists() {
+        let all = vec![note("a"), note("b"), note("c")];
+        let none = HashSet::new();
+        assert_eq!(visible_notification_count(&all, &none), 3);
+        let dismissed: HashSet<String> = ["b".to_owned()].into();
+        assert_eq!(visible_notification_count(&all, &dismissed), 2, "dismissed ones are not counted");
+        let stale: HashSet<String> = ["gone".to_owned()].into();
+        assert_eq!(visible_notification_count(&all, &stale), 3, "a dismissed key the phone no longer reports changes nothing");
+        assert_eq!(visible_notification_count(&[], &none), 0);
+    }
+
+    #[test]
+    fn the_card_text_is_singular_for_one() {
+        assert_eq!(notification_card_text(1), "1 notification");
+        assert_eq!(notification_card_text(2), "2 notifications");
+        assert_eq!(notification_card_text(66), "66 notifications");
     }
 }
