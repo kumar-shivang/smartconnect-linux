@@ -261,8 +261,10 @@ from the video sink are already in frame pixels in this project.
 `flags`: `0x100` = an E0-prefixed key (arrows, Home/End, Page Up/Down, Insert/Delete, right
 Ctrl/Alt, Super, Menu, keypad Enter and `/`), `0x1000` = `key` is an Android keycode instead. This
 project sends Android BACK (4), HOME (3), APP_SWITCH (187; ignored on the mobile desktop display, which has no Recents) and media keys (volume, play/pause,
-next, previous, stop, mute) with `0x1000`. The phone app also defines `0x10000` for media keys
-(OBSERVED in code, not used here). Release every held key and button before leaving a session.
+next, previous, stop, mute) with `0x1000`. The GTK **Phone volume** buttons use
+`0x10000` (`FLAG_MEDIA_CONTROL`) with `displayId: 0` and Android keys 24 or 25.
+The phone handles those events on the main display without a streamed window (OBSERVED in code).
+Release every held key and button before leaving a session.
 
 ## Pitfalls
 

@@ -169,6 +169,40 @@ pub fn command(line: &str) -> Result<Reply, String> {
     })
 }
 
+#[derive(Clone, Copy)]
+pub enum PhoneVolume {
+    Down,
+    Up,
+}
+
+fn phone_volume_messages(direction: PhoneVolume) -> [Value; 2] {
+    let key = match direction {
+        PhoneVolume::Down => 25,
+        PhoneVolume::Up => 24,
+    };
+    // FLAG_MEDIA_CONTROL directs the event to Android’s media controls even without a mirror display.
+    [true, false].map(|down| serde_json::json!({
+        "cmd": "send", "service": 16, "data": {
+            "cmd": 3, "messageId": 0, "instanceId": 0,
+            "data": {"displayId": 0, "key": key, "flags": 0x10000, "down": down, "metaState": 0}
+        }
+    }))
+}
+
+/// Sends one phone volume-button press and release.
+pub fn step_phone_volume(direction: PhoneVolume) -> Result<(), String> {
+    let [press, release] = phone_volume_messages(direction);
+    let press = command(&press.to_string());
+    let release = command(&release.to_string());
+    for result in [press, release] {
+        let reply = result?;
+        if !reply.ok {
+            return Err(reply.message);
+        }
+    }
+    Ok(())
+}
+
 /// `{"cmd":"reply","key":K,"text":T}`
 pub fn reply_line(key: &str, text: &str) -> String {
     serde_json::json!({ "cmd": "reply", "key": key, "text": text }).to_string()
@@ -201,5 +235,26 @@ impl Reply {
     pub fn muted(&self) -> Option<Vec<String>> {
         let list = self.raw.get("muted")?.as_array()?;
         Some(list.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+    }
+}
+
+#[cfg(test)]
+mod phone_volume_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn phone_volume_uses_global_android_media_keys() {
+        for (direction, key) in [(PhoneVolume::Up, 24), (PhoneVolume::Down, 25)] {
+            assert_eq!(
+                phone_volume_messages(direction),
+                [true, false].map(|down| json!({
+                    "cmd": "send", "service": 16, "data": {
+                        "cmd": 3, "messageId": 0, "instanceId": 0,
+                        "data": {"displayId": 0, "key": key, "flags": 65536, "down": down, "metaState": 0}
+                    }
+                })),
+            );
+        }
     }
 }

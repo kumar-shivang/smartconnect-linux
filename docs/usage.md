@@ -825,6 +825,8 @@ Open **Playback settings** in the same section, or press **Ctrl+Alt+A** from a s
 window. Choose the PC output device, adjust volume, or mute Smart Connect playback.
 The panel shows which audio route it controls. Bluetooth media controls use the
 PulseAudio-compatible mixer (`pactl`). **System default** uses the current desktop output.
+**PC playback volume** adjusts the Linux stream. Use **−** or **+** under **Phone volume**
+to send a separate volume-button press to Android, even with every streamed window closed.
 
 Closing the last streamed window stops media playback. A call can continue without a
 streamed window. Disconnecting the phone stops network playback and closes the PC microphone.

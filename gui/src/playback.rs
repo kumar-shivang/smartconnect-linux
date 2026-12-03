@@ -7,11 +7,18 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::{Map, Value};
 
+use crate::daemon::{self, PhoneVolume};
+
+const PHONE_VOLUME_HINT: &str = "Adjusts the volume on your phone";
+
 struct Panel {
     group: adw::PreferencesGroup,
     output: adw::ComboRow,
     volume: gtk::Scale,
     mute: adw::SwitchRow,
+    phone_volume: adw::ActionRow,
+    phone_connected: Cell<bool>,
+    phone_busy: Cell<bool>,
     outputs: RefCell<Vec<String>>,
     pending: RefCell<Map<String, Value>>,
     busy: Cell<bool>,
@@ -54,8 +61,10 @@ pub fn show(app: &gtk::Application) {
     volume.set_hexpand(true);
     volume.set_margin_start(12);
     volume.set_size_request(148, -1);
-    volume.update_property(&[gtk::accessible::Property::Label("Playback volume")]);
-    let level = adw::ActionRow::builder().title("Volume").build();
+    volume.update_property(&[gtk::accessible::Property::Label("PC playback volume")]);
+    let level = adw::ActionRow::builder()
+        .title("PC playback volume")
+        .build();
     level.add_suffix(&volume);
     let mute = adw::SwitchRow::builder().title("Mute playback").build();
     group.add(&output);
@@ -63,6 +72,33 @@ pub fn show(app: &gtk::Application) {
     group.add(&mute);
     group.set_sensitive(false);
     layout.append(&group);
+
+    let phone = adw::PreferencesGroup::builder()
+        .margin_start(18)
+        .margin_end(18)
+        .margin_bottom(18)
+        .build();
+    let phone_volume = adw::ActionRow::builder()
+        .title("Phone volume")
+        .subtitle("Checking the phone connection…")
+        .sensitive(false)
+        .build();
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    buttons.add_css_class("linked");
+    buttons.set_valign(gtk::Align::Center);
+    let quieter = gtk::Button::from_icon_name("list-remove-symbolic");
+    let louder = gtk::Button::from_icon_name("list-add-symbolic");
+    for (button, label) in [
+        (&quieter, "Lower phone volume"),
+        (&louder, "Raise phone volume"),
+    ] {
+        button.set_tooltip_text(Some(label));
+        button.update_property(&[gtk::accessible::Property::Label(label)]);
+        buttons.append(button);
+    }
+    phone_volume.add_suffix(&buttons);
+    phone.add(&phone_volume);
+    layout.append(&phone);
     window.set_content(Some(&layout));
 
     let panel = Rc::new(Panel {
@@ -70,6 +106,9 @@ pub fn show(app: &gtk::Application) {
         output,
         volume,
         mute,
+        phone_volume,
+        phone_connected: Cell::new(false),
+        phone_busy: Cell::new(false),
         outputs: RefCell::default(),
         pending: RefCell::default(),
         busy: Cell::new(false),
@@ -98,6 +137,14 @@ pub fn show(app: &gtk::Application) {
             panel.change("muted", Value::Bool(row.is_active()));
         }
     });
+    for (button, direction) in [(quieter, PhoneVolume::Down), (louder, PhoneVolume::Up)] {
+        let weak = Rc::downgrade(&panel);
+        button.connect_clicked(move |_| {
+            if let Some(panel) = weak.upgrade() {
+                panel.step_phone_volume(direction);
+            }
+        });
+    }
     panel.send(true);
     let weak = Rc::downgrade(&panel);
     glib::timeout_add_seconds_local(3, move || {
@@ -120,6 +167,37 @@ impl Panel {
             self.pending.borrow_mut().insert(key.into(), value);
             self.send(false);
         }
+    }
+
+    fn apply_phone_connection(&self, connected: bool) {
+        self.phone_connected.set(connected);
+        self.phone_volume
+            .set_sensitive(connected && !self.phone_busy.get());
+        if !connected {
+            self.phone_volume
+                .set_subtitle("Connect your phone to adjust its volume");
+        } else if !self.phone_busy.get() {
+            self.phone_volume.set_subtitle(PHONE_VOLUME_HINT);
+        }
+    }
+
+    fn step_phone_volume(self: &Rc<Self>, direction: PhoneVolume) {
+        if !self.phone_connected.get() || self.phone_busy.replace(true) {
+            return;
+        }
+        self.phone_volume.set_sensitive(false);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let reply = gio::spawn_blocking(move || daemon::step_phone_volume(direction))
+                .await
+                .unwrap_or_else(|_| Err("Could not adjust the phone volume".into()));
+            let Some(panel) = weak.upgrade() else { return };
+            panel.phone_busy.set(false);
+            panel.apply_phone_connection(panel.phone_connected.get());
+            if let Err(error) = reply {
+                panel.phone_volume.set_subtitle(&error);
+            }
+        });
     }
 
     fn send(self: &Rc<Self>, load_outputs: bool) {
@@ -150,15 +228,24 @@ impl Panel {
                 } else {
                     None
                 };
-                (reply, outputs, fallback)
+                let connected =
+                    daemon::command("status").is_ok_and(|reply| reply.raw["connected"] == true);
+                (reply, outputs, fallback, connected)
             })
             .await;
             let Some(panel) = weak.upgrade() else { return };
             panel.busy.set(false);
             match result {
-                Ok((Ok(reply), outputs, _)) => panel.apply(&reply, outputs.as_ref(), None),
-                Ok((Err(error), _, Some(reply))) => panel.apply(&reply, None, Some(&error)),
-                Ok((Err(error), outputs, None)) => {
+                Ok((Ok(reply), outputs, _, connected)) => {
+                    panel.apply_phone_connection(connected);
+                    panel.apply(&reply, outputs.as_ref(), None);
+                }
+                Ok((Err(error), _, Some(reply), connected)) => {
+                    panel.apply_phone_connection(connected);
+                    panel.apply(&reply, None, Some(&error));
+                }
+                Ok((Err(error), outputs, None, connected)) => {
+                    panel.apply_phone_connection(connected);
                     panel.group.set_sensitive(false);
                     panel.group.set_description(Some(&error));
                     if let Some(outputs) = outputs {
