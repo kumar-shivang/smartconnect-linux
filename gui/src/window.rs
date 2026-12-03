@@ -23,7 +23,7 @@ use crate::messages::MessagesPage;
 use crate::sharehub::ShareHubPage;
 use crate::mirror::{Exit, Mirror};
 use crate::tray;
-use crate::phoneaudio::AudioRows;
+use crate::phoneaudio::{AudioRows, NetworkAudioRows};
 use crate::webcam::{self, Notice};
 
 const SIGNAL_WORDS: [&str; 6] = ["None", "Very weak", "Weak", "Fair", "Good", "Excellent"];
@@ -196,8 +196,9 @@ struct PhonePage {
     webcam_group: adw::PreferencesGroup,
     webcam_row: adw::ActionRow,
     webcam_button: gtk::Button,
-    /// "Phone audio": the phone's media on this PC's speakers, over Bluetooth.
+    /// Bluetooth playback and its automatic-connect setting.
     audio: AudioRows,
+    network_audio: Rc<NetworkAudioRows>,
 }
 
 /// The root "Smart Connect service isn't running" page.
@@ -475,7 +476,9 @@ impl PhonePage {
             .build();
         column.append(&hero);
         let audio = AudioRows::build();
+        let network_audio = NetworkAudioRows::build();
         column.append(&unread_card);
+        column.append(&network_audio.group);
         column.append(&audio.group);
         column.append(&cross_group);
         column.append(&webcam_group);
@@ -504,6 +507,7 @@ impl PhonePage {
             webcam_row,
             webcam_button,
             audio,
+            network_audio,
         };
         (page, page_scroller(&column, 1400).upcast())
     }
@@ -772,7 +776,7 @@ impl Ui {
                 ui.toggle_mirror();
             }
         });
-        // Phone audio: the two switches, and a light poll (Bluetooth can change without us).
+        // Bluetooth audio can change in the desktop’s Bluetooth settings, so poll its state.
         let weak = Rc::downgrade(self);
         self.phone.audio.row.connect_active_notify(move |row| {
             if let Some(ui) = weak.upgrade() {
@@ -796,6 +800,12 @@ impl Ui {
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
+        });
+        let audio = Rc::downgrade(&self.phone.network_audio);
+        glib::timeout_add_seconds_local(2, move || {
+            let Some(audio) = audio.upgrade() else { return glib::ControlFlow::Break };
+            audio.refresh();
+            glib::ControlFlow::Continue
         });
         let weak = Rc::downgrade(self);
         self.phone.webcam_button.connect_clicked(move |_| {
@@ -1367,6 +1377,7 @@ impl Ui {
         set_dimmed(&p.thumb, state != PhoneState::Connected);
         self.refresh_webcam_notice(state != PhoneState::Unpaired);
         p.audio.group.set_visible(state != PhoneState::Unpaired);
+        p.network_audio.set_visible(state != PhoneState::Unpaired);
 
         // Name and state line. A daemon restart forgets the name until the phone reconnects: use ours.
         let name = s.name.clone().filter(|n| !n.is_empty()).or_else(|| last.name.clone());

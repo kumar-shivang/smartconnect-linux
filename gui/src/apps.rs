@@ -98,6 +98,17 @@ fn host_call(req: &Value) -> Option<Value> {
     serde_json::from_str(&line).ok()
 }
 
+/// Reads or updates the host's independent media and call audio settings.
+pub(crate) fn network_audio(command: &str, action: &str) -> Result<Value, String> {
+    let reply = host_call(&json!({ "cmd": command, "action": action }))
+        .ok_or("Connect your phone to use Wi-Fi or USB audio")?;
+    if reply["ok"] == true {
+        Ok(reply)
+    } else {
+        Err(reply["message"].as_str().unwrap_or("Could not change the audio setting").to_owned())
+    }
+}
+
 fn host_running() -> bool {
     UnixStream::connect(host_socket()).is_ok()
 }

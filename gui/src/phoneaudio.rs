@@ -1,9 +1,10 @@
-//! The Phone tab's "Phone audio" group: a switch that plays the phone's media on this PC (over
-//! Bluetooth, through the daemon's `audio_*` commands) and one that does it whenever the phone connects.
+//! The Phone tab’s Bluetooth and network audio controls.
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::{gio, glib};
 use serde_json::Value;
 
 /// What the daemon's `audio_status` / `audio_connect` / `audio_disconnect` reply means for the switches.
@@ -44,7 +45,7 @@ pub struct AudioRows {
 
 impl AudioRows {
     pub fn build() -> Self {
-        let group = adw::PreferencesGroup::builder().title("Phone audio").visible(false).build();
+        let group = adw::PreferencesGroup::builder().title("Bluetooth audio").visible(false).build();
         let row = adw::SwitchRow::builder().title("Play phone audio on this PC").subtitle("Checking…").sensitive(false).build();
         row.add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
         let auto_row = adw::SwitchRow::builder()
@@ -93,10 +94,168 @@ impl AudioRows {
     }
 }
 
+#[derive(Default, Clone, Copy)]
+struct NetworkAudioView {
+    media: Option<bool>,
+    calls: Option<bool>,
+    mic_active: bool,
+}
+
+fn network_view(reply: &Value) -> NetworkAudioView {
+    let calls = reply["microphoneEnabled"].as_bool();
+    NetworkAudioView {
+        media: reply["enabled"].as_bool(),
+        calls,
+        mic_active: calls == Some(true) && reply["microphoneActive"] == true,
+    }
+}
+
+pub struct NetworkAudioRows {
+    pub group: adw::PreferencesGroup,
+    media: adw::SwitchRow,
+    calls: adw::SwitchRow,
+    view: Cell<NetworkAudioView>,
+    updating: Cell<bool>,
+    changing: Cell<bool>,
+    polling: Cell<bool>,
+    revision: Cell<u64>,
+}
+
+impl NetworkAudioRows {
+    pub fn build() -> Rc<Self> {
+        let group = adw::PreferencesGroup::builder().title("Audio over Wi-Fi or USB").visible(false).build();
+        let media = adw::SwitchRow::builder()
+            .title("Phone media")
+            .subtitle("Play sound from streamed phone apps on this PC")
+            .sensitive(false)
+            .build();
+        media.add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
+        let calls = adw::SwitchRow::builder()
+            .title("Phone calls")
+            .subtitle("Use this PC’s speakers and microphone for calls")
+            .sensitive(false)
+            .build();
+        calls.add_prefix(&gtk::Image::from_icon_name("call-start-symbolic"));
+        group.add(&media);
+        group.add(&calls);
+
+        let rows = Rc::new(Self {
+            group, media, calls, view: Cell::default(), updating: Cell::new(false),
+            changing: Cell::new(false), polling: Cell::new(false), revision: Cell::new(0),
+        });
+        for (row, command) in [(&rows.media, "network_audio"), (&rows.calls, "network_mic")] {
+            let weak = Rc::downgrade(&rows);
+            row.connect_active_notify(move |row| {
+                if let Some(rows) = weak.upgrade() {
+                    if !rows.updating.get() && !rows.changing.get() {
+                        rows.request(command, if row.is_active() { "on" } else { "off" });
+                    }
+                }
+            });
+        }
+        rows
+    }
+
+    pub fn set_visible(self: &Rc<Self>, visible: bool) {
+        if self.group.is_visible() != visible {
+            self.group.set_visible(visible);
+            if visible {
+                self.refresh();
+            }
+        }
+    }
+
+    pub fn refresh(self: &Rc<Self>) {
+        if self.group.is_visible() && !self.changing.get() && !self.polling.get() {
+            self.request("network_audio", "status");
+        }
+    }
+
+    fn request(self: &Rc<Self>, command: &'static str, action: &'static str) {
+        let change = action != "status";
+        if change {
+            self.changing.set(true);
+            self.revision.set(self.revision.get().wrapping_add(1));
+            self.media.set_sensitive(false);
+            self.calls.set_sensitive(false);
+        } else {
+            self.polling.set(true);
+        }
+        let revision = self.revision.get();
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let reply = gio::spawn_blocking(move || crate::apps::network_audio(command, action))
+                .await
+                .unwrap_or_else(|_| Err("The audio request failed".into()));
+            let Some(rows) = weak.upgrade() else { return };
+            if change {
+                rows.changing.set(false);
+            } else {
+                rows.polling.set(false);
+                if rows.revision.get() != revision {
+                    return;
+                }
+            }
+            match reply {
+                Ok(reply) => {
+                    rows.view.set(network_view(&reply));
+                    let error = if reply["status"] == "error" { reply["message"].as_str() } else { None };
+                    rows.apply(error.unwrap_or_default());
+                }
+                Err(error) => {
+                    if !change {
+                        rows.view.set(NetworkAudioView::default());
+                    }
+                    rows.apply(&error);
+                }
+            }
+        });
+    }
+
+    fn apply(&self, message: &str) {
+        let view = self.view.get();
+        self.updating.set(true);
+        self.media.set_active(view.media == Some(true));
+        self.calls.set_active(view.calls == Some(true));
+        self.updating.set(false);
+        let call_status = if view.mic_active {
+            "PC microphone in use"
+        } else if view.calls == Some(true) {
+            "Ready when you switch call audio to this PC"
+        } else if view.media.is_some() && view.calls.is_none() {
+            "Update the Smart Connect stream host to use PC call audio"
+        } else {
+            "Use this PC’s speakers and microphone for calls"
+        };
+        self.calls.set_subtitle(call_status);
+        self.media.set_sensitive(view.media.is_some());
+        self.calls.set_sensitive(view.calls.is_some());
+        self.group.set_description(Some(message).filter(|message| !message.is_empty()));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn network_audio_switches_follow_separate_host_flags() {
+        let calls = network_view(&json!({"ok":true, "enabled":false, "microphoneEnabled":true, "microphoneActive":true}));
+        assert_eq!(calls.media, Some(false));
+        assert_eq!(calls.calls, Some(true));
+        assert!(calls.mic_active);
+
+        let media = network_view(&json!({"ok":true, "enabled":true, "microphoneEnabled":false, "microphoneActive":false}));
+        assert_eq!(media.media, Some(true));
+        assert_eq!(media.calls, Some(false));
+        assert!(!media.mic_active);
+
+        let old_host = network_view(&json!({"ok":true, "enabled":true}));
+        assert_eq!(old_host.media, Some(true));
+        assert_eq!(old_host.calls, None);
+        assert!(!old_host.mic_active);
+    }
 
     #[test]
     fn a_connected_phone_reads_as_on() {
