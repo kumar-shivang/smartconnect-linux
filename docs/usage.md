@@ -26,7 +26,7 @@ Status keys used on this page, the same as in the [README](../README.md#feature-
 | Front-end | What it can do |
 |---|---|
 | The Smart Connect app on the phone | Pair (scan the QR), Connect, Disconnect, and the tiles on the PC's device page (App streaming, Cross Control, PC lock, Hotspot, Webcam). Starting the PC's screen on the phone. |
-| GTK app (`smartconnect-gui`, **Smart Connect** in the app launcher) | A header **device menu** (left of the title) shows the connected device and holds *Pair new phone…*, *Preferences* (the *Start at login* switch) and *Connect/Disconnect*. A view switcher has five pages. *Phone*: a phone card (wallpaper, name, an inline battery / Wi-Fi / mobile / Bluetooth row, and **Mirror screen**), a notifications shortcut (how many notifications from the phone are waiting here, the same number as on the *Notifications* tab's badge), **Phone media** and **Phone calls** switches for Wi-Fi or USB, and a separate **Bluetooth audio** group, a Cross Control switch with an edge picker, and, while the phone camera is not yet a real `/dev/video` device, a **Phone camera** notice with a **Set up…** button (see [Phone as a webcam](#phone-as-a-webcam)). While the phone is away the card keeps showing the last connected phone (dimmed last-known values, "last connected …") with a **Connect** button; with no phone paired it offers **Pair a phone**. If the Smart Connect service isn't running, the window says so, shows the last phone, and has a **Start service** button. *Apps*: a search box, Recent chips and an icon grid to stream single phone apps. *Display*: the phone as a second monitor or a copy of your screen (Layout / Experimental / Advanced groups). *Files*: mount the phone's storage, quick-folder shortcuts, and storage settings. *Notifications*: notifications grouped under *Today* with reply boxes, a ⋯ menu (*Open on phone*, *Dismiss*, *Mute app*) and per-app mute. Pairing opens in a dialog. In a narrow window the page switcher moves to the bottom. It also puts a [tray icon](#tray-icon-and-background-running) in the system tray and starts the daemon when you open it. |
+| GTK app (`smartconnect-gui`, **Smart Connect** in the app launcher) | A header **device menu** (left of the title) shows the connected device and holds *Pair new phone…*, *Preferences* (the *Start at login* switch) and *Connect/Disconnect*. A view switcher has five pages. *Phone*: a phone card (wallpaper, name, an inline battery / Wi-Fi / mobile / Bluetooth row, and **Mirror screen**), a notifications shortcut (how many notifications from the phone are waiting here, the same number as on the *Notifications* tab's badge), **Phone media** with a media connection picker, a separate **Phone calls** switch for Wi-Fi or USB, and a **Bluetooth audio** group with the automatic connection setting, a Cross Control switch with an edge picker, and, while the phone camera is not yet a real `/dev/video` device, a **Phone camera** notice with a **Set up…** button (see [Phone as a webcam](#phone-as-a-webcam)). While the phone is away the card keeps showing the last connected phone (dimmed last-known values, "last connected …") with a **Connect** button; with no phone paired it offers **Pair a phone**. If the Smart Connect service isn't running, the window says so, shows the last phone, and has a **Start service** button. *Apps*: a search box, Recent chips and an icon grid to stream single phone apps. *Display*: the phone as a second monitor or a copy of your screen (Layout / Experimental / Advanced groups). *Files*: mount the phone's storage, quick-folder shortcuts, and storage settings. *Notifications*: notifications grouped under *Today* with reply boxes, a ⋯ menu (*Open on phone*, *Dismiss*, *Mute app*) and per-app mute. Pairing opens in a dialog. In a narrow window the page switcher moves to the bottom. It also puts a [tray icon](#tray-icon-and-background-running) in the system tray and starts the daemon when you open it. |
 | Noctalia plugin | Bar pill with battery level. Panel with the phone card (wallpaper, battery, signal, unread count), Connect/Disconnect, the pairing QR, Mirror screen, Cross Control with an edge selector, Phone as display with an Extend/Duplicate switch, a Phone files tile (mount, open, unmount), and recent notifications with reply boxes and mute buttons. Settings for the display, the phone files and the muted apps. An [IPC target](#noctalia-ipc) for keybindings. |
 | CLI | `smartconnectd` with `status`, `subscribe`, `connect`, `disconnect` or `pair`, plus the helper programs. See the [reference](#command-line-reference). |
 | Your own scripts | The [control socket API](control-socket-api.md). |
@@ -800,7 +800,10 @@ PipeWire camera node named "Phone Camera (Smart Connect)".
 
 ## Phone audio over the network
 
-In the GTK app’s **Phone** tab, turn on **Phone media** under **Audio over Wi-Fi or USB**.
+In the GTK app’s **Phone** tab, open **Phone media** under **Phone audio**. Choose
+**Wi-Fi or USB** for streamed-app audio, **Bluetooth** for Bluetooth media, or **Off**
+to stop media playback on the PC. Choosing **Off** or **Wi-Fi or USB** disconnects
+Bluetooth playback and turns off Bluetooth auto-connect.
 With a Virtual Phone, Mobile Desktop, or streamed app window open, you can also enable it from the CLI:
 
 ```sh
@@ -819,9 +822,9 @@ The setting defaults to off. The command changes it for the current stream host.
 The PC uses its default GStreamer audio output.
 
 Open **Playback settings** in the same section, or press **Ctrl+Alt+A** from a streamed
-window. Choose the PC output device, adjust volume, or mute Smart Connect playback for
-both streamed apps and calls. Output selection uses PulseAudio or PipeWire’s PulseAudio
-service. **System default** follows the desktop audio policy.
+window. Choose the PC output device, adjust volume, or mute Smart Connect playback.
+The panel shows which audio route it controls. Bluetooth media controls use the
+PulseAudio-compatible mixer (`pactl`). **System default** uses the current desktop output.
 
 Closing the last streamed window stops media playback. A call can continue without a
 streamed window. Disconnecting the phone stops network playback and closes the PC microphone.
@@ -860,8 +863,8 @@ need to be asked in its own menus: the PC starts the Bluetooth connection.
 - **Needs:** Bluetooth on at the PC with BlueZ and PipeWire's (or PulseAudio's) Bluetooth audio, so
   the PC offers itself as an *Audio Sink*; the phone **paired with the PC in the system's Bluetooth
   settings** (separate from pairing in Smart Connect) and its Bluetooth on.
-- **GTK app:** the **Phone** tab shows **Bluetooth audio** while a phone is paired: **Play phone audio on
-  this PC** switches it on and off, **Turn on with the phone** does it whenever the phone connects to
+- **GTK app:** choose **Bluetooth** under **Phone media**. **Turn on with the phone**
+  under **Bluetooth audio** automatically connects playback whenever the phone connects to
   Smart Connect. The line under the switch says what is wrong when it is not available (Bluetooth off,
   phone not paired for audio, several paired devices that could be the phone).
 - **Command line:**

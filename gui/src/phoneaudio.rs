@@ -35,7 +35,6 @@ pub fn view(reply: &Value) -> AudioView {
 
 pub struct AudioRows {
     pub group: adw::PreferencesGroup,
-    pub row: adw::SwitchRow,
     pub auto_row: adw::SwitchRow,
     /// Set while the code (not the user) changes a switch, so the change isn't taken as a click.
     updating: Cell<bool>,
@@ -46,16 +45,13 @@ pub struct AudioRows {
 impl AudioRows {
     pub fn build() -> Self {
         let group = adw::PreferencesGroup::builder().title("Bluetooth audio").visible(false).build();
-        let row = adw::SwitchRow::builder().title("Play phone audio on this PC").subtitle("Checking…").sensitive(false).build();
-        row.add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
         let auto_row = adw::SwitchRow::builder()
             .title("Turn on with the phone")
             .subtitle("Plays the phone's audio on this PC whenever the phone connects to Smart Connect")
             .sensitive(false)
             .build();
-        group.add(&row);
         group.add(&auto_row);
-        Self { group, row, auto_row, updating: Cell::new(false), busy: Cell::new(false) }
+        Self { group, auto_row, updating: Cell::new(false), busy: Cell::new(false) }
     }
 
     /// The user flipped a switch (and not the code): true.
@@ -70,9 +66,8 @@ impl AudioRows {
     /// A command is running: say so and lock the switches.
     pub fn set_busy(&self, text: &str) {
         self.busy.set(true);
-        self.row.set_sensitive(false);
         self.auto_row.set_sensitive(false);
-        self.row.set_subtitle(text);
+        self.auto_row.set_subtitle(text);
     }
 
     /// Shows a daemon reply.
@@ -80,11 +75,11 @@ impl AudioRows {
         let v = view(reply);
         self.busy.set(false);
         self.updating.set(true);
-        self.row.set_active(v.connected);
         self.auto_row.set_active(v.auto);
         self.updating.set(false);
-        self.row.set_subtitle(&v.text);
-        self.row.set_sensitive(v.available);
+        self.auto_row.set_subtitle(if v.available {
+            "Use Bluetooth playback whenever the phone connects"
+        } else { &v.text });
         self.auto_row.set_sensitive(v.available);
     }
 
@@ -94,9 +89,26 @@ impl AudioRows {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum MediaRoute {
+    Off,
+    Network,
+    Bluetooth,
+}
+
+impl MediaRoute {
+    fn command(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Network => "network",
+            Self::Bluetooth => "bluetooth",
+        }
+    }
+}
+
 #[derive(Default, Clone, Copy)]
 struct NetworkAudioView {
-    media: Option<bool>,
+    media: Option<MediaRoute>,
     calls: Option<bool>,
     mic_active: bool,
 }
@@ -104,7 +116,11 @@ struct NetworkAudioView {
 fn network_view(reply: &Value) -> NetworkAudioView {
     let calls = reply["microphoneEnabled"].as_bool();
     NetworkAudioView {
-        media: reply["enabled"].as_bool(),
+        media: if reply["bluetoothMedia"] == true {
+            Some(MediaRoute::Bluetooth)
+        } else {
+            reply["enabled"].as_bool().map(|enabled| if enabled { MediaRoute::Network } else { MediaRoute::Off })
+        },
         calls,
         mic_active: calls == Some(true) && reply["microphoneActive"] == true,
     }
@@ -113,7 +129,7 @@ fn network_view(reply: &Value) -> NetworkAudioView {
 pub struct NetworkAudioRows {
     pub group: adw::PreferencesGroup,
     pub playback: adw::ActionRow,
-    media: adw::SwitchRow,
+    media: adw::ComboRow,
     calls: adw::SwitchRow,
     view: Cell<NetworkAudioView>,
     updating: Cell<bool>,
@@ -124,16 +140,17 @@ pub struct NetworkAudioRows {
 
 impl NetworkAudioRows {
     pub fn build() -> Rc<Self> {
-        let group = adw::PreferencesGroup::builder().title("Audio over Wi-Fi or USB").visible(false).build();
-        let media = adw::SwitchRow::builder()
+        let group = adw::PreferencesGroup::builder().title("Phone audio").visible(false).build();
+        let media = adw::ComboRow::builder()
             .title("Phone media")
-            .subtitle("Play sound from streamed phone apps on this PC")
+            .subtitle("Choose how the phone sends media to this PC")
+            .model(&gtk::StringList::new(&["Off", "Wi-Fi or USB", "Bluetooth"]))
             .sensitive(false)
             .build();
         media.add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
         let calls = adw::SwitchRow::builder()
             .title("Phone calls")
-            .subtitle("Use this PC’s speakers and microphone for calls")
+            .subtitle("Use Wi-Fi or USB for call audio and the PC microphone")
             .sensitive(false)
             .build();
         calls.add_prefix(&gtk::Image::from_icon_name("call-start-symbolic"));
@@ -147,16 +164,24 @@ impl NetworkAudioRows {
             group, playback, media, calls, view: Cell::default(), updating: Cell::new(false),
             changing: Cell::new(false), polling: Cell::new(false), revision: Cell::new(0),
         });
-        for (row, command) in [(&rows.media, "network_audio"), (&rows.calls, "network_mic")] {
-            let weak = Rc::downgrade(&rows);
-            row.connect_active_notify(move |row| {
-                if let Some(rows) = weak.upgrade() {
-                    if !rows.updating.get() && !rows.changing.get() {
-                        rows.request(command, if row.is_active() { "on" } else { "off" });
+        let weak = Rc::downgrade(&rows);
+        rows.media.connect_selected_notify(move |row| {
+            if let Some(rows) = weak.upgrade() {
+                if !rows.updating.get() && !rows.changing.get() {
+                    if let Some(route) = [MediaRoute::Off, MediaRoute::Network, MediaRoute::Bluetooth].get(row.selected() as usize) {
+                        rows.request("media_connection", route.command());
                     }
                 }
-            });
-        }
+            }
+        });
+        let weak = Rc::downgrade(&rows);
+        rows.calls.connect_active_notify(move |row| {
+            if let Some(rows) = weak.upgrade() {
+                if !rows.updating.get() && !rows.changing.get() {
+                    rows.request("network_mic", if row.is_active() { "on" } else { "off" });
+                }
+            }
+        });
         rows
     }
 
@@ -171,7 +196,7 @@ impl NetworkAudioRows {
 
     pub fn refresh(self: &Rc<Self>) {
         if self.group.is_visible() && !self.changing.get() && !self.polling.get() {
-            self.request("network_audio", "status");
+            self.request("media_connection", "status");
         }
     }
 
@@ -188,7 +213,14 @@ impl NetworkAudioRows {
         let revision = self.revision.get();
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let reply = gio::spawn_blocking(move || crate::apps::network_audio(command, action))
+            let reply = gio::spawn_blocking(move || {
+                if command == "media_connection" {
+                    crate::apps::media_connection(action)
+                } else {
+                    crate::apps::network_audio(command, action)?;
+                    crate::apps::media_connection("status")
+                }
+            })
                 .await
                 .unwrap_or_else(|_| Err("The audio request failed".into()));
             let Some(rows) = weak.upgrade() else { return };
@@ -219,7 +251,9 @@ impl NetworkAudioRows {
     fn apply(&self, message: &str) {
         let view = self.view.get();
         self.updating.set(true);
-        self.media.set_active(view.media == Some(true));
+        self.media.set_selected(match view.media {
+            Some(MediaRoute::Network) => 1, Some(MediaRoute::Bluetooth) => 2, _ => 0,
+        });
         self.calls.set_active(view.calls == Some(true));
         self.updating.set(false);
         let call_status = if view.mic_active {
@@ -229,7 +263,7 @@ impl NetworkAudioRows {
         } else if view.media.is_some() && view.calls.is_none() {
             "Update the Smart Connect stream host to use PC call audio"
         } else {
-            "Use this PC’s speakers and microphone for calls"
+            "Use Wi-Fi or USB for call audio and the PC microphone"
         };
         self.calls.set_subtitle(call_status);
         self.media.set_sensitive(view.media.is_some());
@@ -246,19 +280,30 @@ mod tests {
     #[test]
     fn network_audio_switches_follow_separate_host_flags() {
         let calls = network_view(&json!({"ok":true, "enabled":false, "microphoneEnabled":true, "microphoneActive":true}));
-        assert_eq!(calls.media, Some(false));
+        assert_eq!(calls.media, Some(MediaRoute::Off));
         assert_eq!(calls.calls, Some(true));
         assert!(calls.mic_active);
 
         let media = network_view(&json!({"ok":true, "enabled":true, "microphoneEnabled":false, "microphoneActive":false}));
-        assert_eq!(media.media, Some(true));
+        assert_eq!(media.media, Some(MediaRoute::Network));
         assert_eq!(media.calls, Some(false));
         assert!(!media.mic_active);
 
         let old_host = network_view(&json!({"ok":true, "enabled":true}));
-        assert_eq!(old_host.media, Some(true));
+        assert_eq!(old_host.media, Some(MediaRoute::Network));
         assert_eq!(old_host.calls, None);
         assert!(!old_host.mic_active);
+    }
+
+    #[test]
+    fn bluetooth_playback_keeps_the_media_switch_on_without_enabling_calls() {
+        let reply = json!({
+            "ok": true, "enabled": false, "bluetoothMedia": true,
+            "microphoneEnabled": false
+        });
+        let view = network_view(&reply);
+        assert_eq!(view.media, Some(MediaRoute::Bluetooth));
+        assert_eq!(view.calls, Some(false));
     }
 
     #[test]

@@ -15,6 +15,7 @@ struct Panel {
     outputs: RefCell<Vec<String>>,
     pending: RefCell<Map<String, Value>>,
     busy: Cell<bool>,
+    transport: Cell<Option<&'static str>>,
     updating: Cell<bool>,
 }
 
@@ -72,6 +73,7 @@ pub fn show(app: &gtk::Application) {
         outputs: RefCell::default(),
         pending: RefCell::default(),
         busy: Cell::new(false),
+        transport: Cell::new(None),
         updating: Cell::new(false),
     });
     let weak = Rc::downgrade(&panel);
@@ -97,6 +99,14 @@ pub fn show(app: &gtk::Application) {
         }
     });
     panel.send(true);
+    let weak = Rc::downgrade(&panel);
+    glib::timeout_add_seconds_local(3, move || {
+        let Some(panel) = weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        panel.send(false);
+        glib::ControlFlow::Continue
+    });
     window.connect_close_request(move |_| {
         let _ = &panel;
         glib::Propagation::Proceed
@@ -117,6 +127,12 @@ impl Panel {
             return;
         }
         let mut request = self.pending.take();
+        let change = !request.is_empty();
+        if change {
+            if let Some(transport) = self.transport.get() {
+                request.insert("transport".into(), Value::from(transport));
+            }
+        }
         request.insert("cmd".into(), Value::from("network_playback"));
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -128,7 +144,7 @@ impl Panel {
                             .ok()
                     })
                     .flatten();
-                let fallback = if !load_outputs && reply.is_err() {
+                let fallback = if change && reply.is_err() {
                     crate::apps::playback_request(&serde_json::json!({"cmd":"network_playback"}))
                         .ok()
                 } else {
@@ -142,7 +158,13 @@ impl Panel {
             match result {
                 Ok((Ok(reply), outputs, _)) => panel.apply(&reply, outputs.as_ref(), None),
                 Ok((Err(error), _, Some(reply))) => panel.apply(&reply, None, Some(&error)),
-                Ok((Err(error), _, None)) => panel.group.set_description(Some(&error)),
+                Ok((Err(error), outputs, None)) => {
+                    panel.group.set_sensitive(false);
+                    panel.group.set_description(Some(&error));
+                    if let Some(outputs) = outputs {
+                        panel.set_outputs(&outputs);
+                    }
+                }
                 Err(_) => panel
                     .group
                     .set_description(Some("Could not read the playback settings")),
@@ -153,20 +175,32 @@ impl Panel {
         });
     }
 
+    fn set_outputs(&self, outputs: &Value) {
+        let model = gtk::StringList::new(&["System default"]);
+        let mut ids = self.outputs.borrow_mut();
+        ids.clear();
+        for entry in outputs["outputs"].as_array().into_iter().flatten() {
+            if let (Some(id), Some(name)) = (entry["id"].as_str(), entry["name"].as_str()) {
+                ids.push(id.to_owned());
+                model.append(name);
+            }
+        }
+        let updating = self.updating.replace(true);
+        self.output.set_model(Some(&model));
+        self.updating.set(updating);
+    }
+
     fn apply(&self, reply: &Value, outputs: Option<&Value>, error: Option<&str>) {
         self.updating.set(true);
         if let Some(outputs) = outputs {
-            let model = gtk::StringList::new(&["System default"]);
-            let mut ids = self.outputs.borrow_mut();
-            ids.clear();
-            for entry in outputs["outputs"].as_array().into_iter().flatten() {
-                if let (Some(id), Some(name)) = (entry["id"].as_str(), entry["name"].as_str()) {
-                    ids.push(id.to_owned());
-                    model.append(name);
-                }
-            }
-            self.output.set_model(Some(&model));
+            self.set_outputs(outputs);
         }
+        let (transport, description) = if reply["transport"] == "bluetooth" {
+            ("bluetooth", "Bluetooth media playback")
+        } else {
+            ("network", "Wi-Fi or USB playback")
+        };
+        self.transport.set(Some(transport));
         let pending = self.pending.borrow();
         if !pending.contains_key("output") {
             let selected = reply["output"]
@@ -185,9 +219,8 @@ impl Panel {
         self.group.set_sensitive(true);
         self.output
             .set_sensitive(reply["canSwitchOutput"] == true && !self.outputs.borrow().is_empty());
-        self.group.set_description(Some(
-            error.unwrap_or("Playback for streamed apps and phone calls"),
-        ));
+        self.group
+            .set_description(Some(error.unwrap_or(description)));
         self.updating.set(false);
     }
 }

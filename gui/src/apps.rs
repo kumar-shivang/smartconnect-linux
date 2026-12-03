@@ -109,9 +109,71 @@ pub(crate) fn network_audio(command: &str, action: &str) -> Result<Value, String
     }
 }
 
+fn bluetooth_command(request: &Value) -> Result<Value, String> {
+    let reply = crate::daemon::command(&request.to_string())?;
+    if reply.ok { Ok(reply.raw) } else { Err(reply.message) }
+}
+
+pub(crate) fn media_connection(route: &str) -> Result<Value, String> {
+    if route == "network" {
+        network_audio("network_audio", "status")?;
+    } else if route == "bluetooth" {
+        let reply = bluetooth_command(&json!({"cmd":"audio_connect"}))?;
+        if reply["connected"] != true {
+            return Err("The phone has not connected Bluetooth playback".into());
+        }
+    }
+    let bluetooth = bluetooth_command(&json!({"cmd":"audio_status"}));
+    if matches!(route, "off" | "network") {
+        if let Ok(status) = &bluetooth {
+            if status["auto"] == true {
+                bluetooth_command(&json!({"cmd":"audio_auto", "on": false}))?;
+            }
+            if status["connected"] == true {
+                let reply = bluetooth_command(&json!({"cmd":"audio_disconnect"}))?;
+                if reply["connected"] == true {
+                    return Err("The phone kept its Bluetooth audio connection".into());
+                }
+            }
+        }
+    }
+    let action = match route {
+        "network" => "on",
+        "off" | "bluetooth" => "off",
+        _ => "status",
+    };
+    let network = network_audio("network_audio", action);
+    if network.is_err() && (bluetooth.is_err() || route == "network" || (action == "off" && host_running())) {
+        return network;
+    }
+    let mut reply = network.unwrap_or_else(|_| json!({"ok":true, "enabled":false}));
+    let bluetooth_selected = route == "bluetooth" || (route == "status"
+        && bluetooth.as_ref().is_ok_and(|status| status["connected"] == true));
+    reply["bluetoothMedia"] = json!(bluetooth_selected);
+    Ok(reply)
+}
+
 pub(crate) fn playback_request(req: &Value) -> Result<Value, String> {
-    let reply = host_call(req).ok_or("Connect your phone to open playback settings")?;
+    if req["cmd"] == "network_outputs" {
+        return host_call(req).filter(|reply| reply["ok"] == true)
+            .map(Ok).unwrap_or_else(crate::bluetooth_playback::outputs);
+    }
+    let network_playing = network_audio("network_audio", "status").is_ok_and(|reply| {
+        reply["status"] == "playing" || reply["microphoneActive"] == true
+    });
+    let bluetooth = (!network_playing).then(|| bluetooth_command(&json!({"cmd":"audio_status"})).ok()).flatten();
+    let address = bluetooth.as_ref().filter(|b| b["connected"] == true)
+        .and_then(|b| b["phone"]["address"].as_str());
+    let transport = if address.is_some() { "bluetooth" } else { "network" };
+    if req["transport"].as_str().is_some_and(|current| current != transport) {
+        return Err("The phone changed playback routes. Adjust the new route’s volume.".into());
+    }
+    if let Some(address) = address {
+        return crate::bluetooth_playback::control(address, req);
+    }
+    let mut reply = host_call(req).ok_or("Connect your phone to open playback settings")?;
     if reply["ok"] == true {
+        reply["transport"] = json!("network");
         Ok(reply)
     } else {
         Err(reply["message"].as_str().unwrap_or("Could not update playback").to_owned())

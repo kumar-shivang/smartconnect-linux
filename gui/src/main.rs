@@ -1,6 +1,7 @@
 //! Smart Connect for Linux: GTK4/libadwaita front-end for `smartconnectd`.
 
 mod apps;
+mod bluetooth_playback;
 mod daemon;
 mod crosscontrol;
 mod display;

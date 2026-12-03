@@ -778,14 +778,6 @@ impl Ui {
         });
         // Bluetooth audio can change in the desktop’s Bluetooth settings, so poll its state.
         let weak = Rc::downgrade(self);
-        self.phone.audio.row.connect_active_notify(move |row| {
-            if let Some(ui) = weak.upgrade() {
-                if ui.phone.audio.is_user_change() && !ui.phone.audio.is_busy() {
-                    ui.set_audio(row.is_active());
-                }
-            }
-        });
-        let weak = Rc::downgrade(self);
         self.phone.audio.auto_row.connect_active_notify(move |row| {
             if let Some(ui) = weak.upgrade() {
                 if ui.phone.audio.is_user_change() && !ui.phone.audio.is_busy() {
@@ -1293,11 +1285,6 @@ impl Ui {
             return;
         }
         self.audio_command(r#"{"cmd":"audio_status"}"#.to_owned(), None);
-    }
-
-    fn set_audio(self: &Rc<Self>, on: bool) {
-        let line = serde_json::json!({ "cmd": if on { "audio_connect" } else { "audio_disconnect" } }).to_string();
-        self.audio_command(line, Some(if on { "Connecting…" } else { "Disconnecting…" }));
     }
 
     fn set_audio_auto(self: &Rc<Self>, on: bool) {
