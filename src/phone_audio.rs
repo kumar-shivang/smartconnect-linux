@@ -263,20 +263,45 @@ async fn report(daemon: &Daemon) -> Value {
     }
 }
 
-/// Connects (`on`) or disconnects the phone's A2DP profile and answers with the new status.
-async fn switch(daemon: &Daemon, on: bool) -> Value {
+#[derive(PartialEq, Eq)]
+enum AudioRequest {
+    Connect,
+    Disconnect,
+    AutoConnect,
+    ReleaseOwned,
+}
+
+/// Connects or disconnects the phone’s A2DP profile and returns the new status.
+async fn switch(daemon: &Daemon, request: AudioRequest) -> Value {
+    let mut owned = daemon.owned_phone_audio.lock().await;
     let mut settings = Settings::load();
+    let on = matches!(request, AudioRequest::Connect | AudioRequest::AutoConnect);
+    if (request == AudioRequest::AutoConnect && (!settings.auto || !daemon.allows_auto_audio()))
+        || (request == AudioRequest::ReleaseOwned && (owned.is_none() || daemon.allows_auto_audio()))
+    {
+        return json!({"ok": true, "message": "No automatic Bluetooth audio action needed"});
+    }
     let (candidate, device) = match find_phone(daemon, &mut settings).await {
         Ok(found) => found,
         Err(reason) => return json!({ "ok": false, "message": reason, "available": false, "connected": false, "auto": settings.auto }),
     };
+    if request == AudioRequest::ReleaseOwned && owned.as_deref() != Some(&candidate.address) {
+        return json!({"ok": true, "message": "Bluetooth audio was connected separately"});
+    }
     let result = if on {
         tokio::time::timeout(CONNECT_TIMEOUT, device.connect_profile(&A2DP_SOURCE)).await
     } else {
         tokio::time::timeout(CONNECT_TIMEOUT, device.disconnect_profile(&A2DP_SOURCE)).await
     };
     let outcome = match result {
-        Ok(Ok(())) => Ok(()),
+        Ok(Ok(())) => {
+            if on && !candidate.connected {
+                *owned = Some(candidate.address.clone());
+            } else if !on && owned.as_deref() == Some(&candidate.address) {
+                *owned = None;
+            }
+            Ok(())
+        }
         Ok(Err(e)) if on && e.kind == bluer::ErrorKind::AlreadyConnected => Ok(()),
         Ok(Err(e)) => Err(format!("{e}")),
         Err(_) => Err("the phone did not answer in time (is its Bluetooth on and in range?)".to_owned()),
@@ -314,8 +339,8 @@ pub async fn command(daemon: &Daemon, v: &Value) -> Option<String> {
     let work = async {
         match cmd {
             "audio_status" => Some(report(daemon).await),
-            "audio_connect" => Some(switch(daemon, true).await),
-            "audio_disconnect" => Some(switch(daemon, false).await),
+            "audio_connect" => Some(switch(daemon, AudioRequest::Connect).await),
+            "audio_disconnect" => Some(switch(daemon, AudioRequest::Disconnect).await),
             "audio_auto" => {
                 let mut settings = Settings::load();
                 settings.auto = v.get("on").and_then(Value::as_bool).unwrap_or(!settings.auto);
@@ -333,6 +358,14 @@ pub async fn command(daemon: &Daemon, v: &Value) -> Option<String> {
     }
 }
 
+/// Close only an A2DP route that Smart Connect opened.
+pub fn on_intentional_disconnect(daemon: Arc<Daemon>) {
+    tokio::spawn(async move {
+        let reply = switch(&daemon, AudioRequest::ReleaseOwned).await;
+        debug!("phone audio (disconnect): {}", reply["message"]);
+    });
+}
+
 /// Called when a phone session is up: connects the phone's audio when "auto" is on. Best effort.
 pub fn on_phone_connected(daemon: Arc<Daemon>) {
     if !Settings::load().auto {
@@ -341,7 +374,7 @@ pub fn on_phone_connected(daemon: Arc<Daemon>) {
     tokio::spawn(async move {
         // The session's name and model are known a moment later.
         tokio::time::sleep(Duration::from_secs(2)).await;
-        let v = switch(&daemon, true).await;
+        let v = switch(&daemon, AudioRequest::AutoConnect).await;
         debug!("phone audio (auto): {}", v["message"]);
     });
 }

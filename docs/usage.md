@@ -818,6 +818,15 @@ The setting defaults to off. The command changes it for the current stream host.
 `SMARTCONNECT_NETWORK_AUDIO=1` in the daemon's environment to enable it whenever the host starts.
 The PC uses its default GStreamer audio output.
 
+Open **Playback settings** in the same section, or press **Ctrl+Alt+A** from a streamed
+window. Choose the PC output device, adjust volume, or mute Smart Connect playback for
+both streamed apps and calls. Output selection uses PulseAudio or PipeWire’s PulseAudio
+service. **System default** follows the desktop audio policy.
+
+Closing the last streamed window stops media playback. A call can continue without a
+streamed window. Disconnecting the phone stops network playback and closes the PC microphone.
+An explicit Disconnect also releases Bluetooth playback opened by Smart Connect.
+
 ### Take a phone call on Linux
 
 Turn on **Phone calls** in the same section, or enable it for the current stream host from the CLI:

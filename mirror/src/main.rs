@@ -150,9 +150,30 @@ fn watch(services: &[i64], tx: mpsc::Sender<Ev>) -> Result<()> {
     Ok(())
 }
 
+fn watch_phone_connection(tx: mpsc::Sender<Ev>) -> Result<()> {
+    let mut socket = UnixStream::connect(socket_path())?;
+    socket.write_all(b"subscribe\n")?;
+    std::thread::spawn(move || {
+        let mut last = None;
+        for line in BufReader::new(socket).lines().map_while(Result::ok) {
+            let Ok(status) = serde_json::from_str::<Value>(&line) else { continue };
+            let Some(connected) = status["connected"].as_bool() else { continue };
+            if last != Some(connected) {
+                last = Some(connected);
+                if tx.send(Ev::PhoneConnected(connected)).is_err() {
+                    return;
+                }
+            }
+        }
+        let _ = tx.send(Ev::PhoneConnected(false));
+    });
+    Ok(())
+}
+
 enum Ev {
     Phone(i64, Value),
     DaemonGone,
+    PhoneConnected(bool),
     /// A command on the host's control socket, with where to send the one-line reply.
     Ctl(Value, mpsc::Sender<String>),
 }
@@ -163,6 +184,7 @@ enum Ev {
 #[derive(Default)]
 struct SessState {
     mid: String,
+    playback_key: bool,
     answered: bool,
     pending_local: Vec<(u32, String)>,
     /// The phone's virtual display for this session (svc 16 input target).
@@ -281,6 +303,7 @@ struct Session {
     launcher: Mutex<Option<(Instant, String)>>,
     /// The video window found by its title (sinks that don't expose a handle), once known.
     found_win: Mutex<Option<u32>>,
+    watched_win: Mutex<Option<u32>>,
     frames: Arc<Mutex<FrameTimes>>,
     framelog: Option<Arc<FrameLog>>,
     queue: Mutex<Option<gst::Element>>,
@@ -331,6 +354,7 @@ impl Session {
             styled: Mutex::new(None),
             launcher: Mutex::new(None),
             found_win: Mutex::new(None),
+            watched_win: Mutex::new(None),
             frames: Arc::default(),
             framelog,
             queue: Mutex::new(None),
@@ -677,6 +701,18 @@ impl Session {
         if repeat {
             return;
         }
+        if matches!(key, "a" | "A") {
+            let mut state = self.st.lock().unwrap();
+            if state.playback_key || (down && ctrl && alt) {
+                let open = down && !state.playback_key;
+                state.playback_key = down;
+                drop(state);
+                if open {
+                    open_playback();
+                }
+                return;
+            }
+        }
         // Phone navigation bindings (the key itself is swallowed, press and release).
         let phone_key = match key {
             "Escape" if !shift => Some(KEYCODE_BACK),
@@ -750,6 +786,7 @@ impl Session {
     fn release_held_keys(&self) {
         let (d, held) = {
             let mut st = self.st.lock().unwrap();
+            st.playback_key = false;
             (st.display_id, std::mem::take(&mut st.held_mods))
         };
         let Some(d) = d.filter(|_| !held.is_empty()) else { return };
@@ -922,6 +959,23 @@ impl X11 {
         })
     }
 
+    fn watch_window_close(&self, win: u32) -> bool {
+        use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _, EventMask};
+        self.conn.change_window_attributes(win, &ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY))
+            .is_ok_and(|request| request.check().is_ok())
+    }
+
+    fn closed_windows(&self) -> HashSet<u32> {
+        use x11rb::connection::Connection as _;
+        let mut windows = HashSet::new();
+        while let Ok(Some(event)) = self.conn.poll_for_event() {
+            if let x11rb::protocol::Event::DestroyNotify(event) = event {
+                windows.insert(event.window);
+            }
+        }
+        windows
+    }
+
     /// Sets the window's icon (`_NET_WM_ICON`: width, height, ARGB pixels) so the dock shows it.
     fn set_icon(&self, win: u32, icon: &winicon::Icon) {
         use x11rb::connection::Connection as _;
@@ -1069,6 +1123,17 @@ impl X11 {
 }
 
 /// The X11 window id of a glimagesink's GL window (0 until it exists).
+fn open_playback() {
+    let gui = std::env::var_os("SMARTCONNECT_GUI_BIN").map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok()?.parent().map(|p| p.join("smartconnect-gui")).filter(|p| p.is_file()))
+        .unwrap_or_else(|| PathBuf::from("smartconnect-gui"));
+    std::thread::spawn(move || {
+        if let Err(error) = std::process::Command::new(gui).arg("--playback").status() {
+            eprintln!("could not open playback settings: {error}");
+        }
+    });
+}
+
 fn gl_window_handle(sink: &gst::Element) -> u32 {
     use gst_gl::prelude::*;
     if sink.find_property("context").is_none() {
@@ -1094,6 +1159,17 @@ impl Session {
         let win = x.find_window(&self.title.lock().unwrap(), self.started.elapsed() > TREE_SEARCH_AFTER)?;
         *self.found_win.lock().unwrap() = Some(win);
         Some(win)
+    }
+
+    fn watch_window_close(&self, x: &X11) {
+        let window = self.xwin.lock().unwrap().as_ref().map(|(id, _)| *id)
+            .or_else(|| *self.found_win.lock().unwrap());
+        if let Some(window) = window {
+            let mut watched = self.watched_win.lock().unwrap();
+            if *watched != Some(window) && x.watch_window_close(window) {
+                *watched = Some(window);
+            }
+        }
     }
 
     /// Gives the window the shape of the turned picture: a phone turned to landscape gets a
@@ -1660,6 +1736,9 @@ impl Host {
                 _ => json!({ "ok": false, "message": "no such session" }),
             },
             "apps" => json!({ "ok": true, "apps": self.apps }),
+            "network_playback" => self.network_audio.playback(v).unwrap_or_else(|error| {
+                json!({ "ok": false, "message": error.to_string() })
+            }),
             "network_audio" | "network_mic" => {
                 let mic = v["cmd"] == "network_mic";
                 match v["action"].as_str() {
@@ -1692,8 +1771,13 @@ impl Host {
     /// Periodic work on the main loop.
     fn tick(&mut self) {
         let now = Instant::now();
-        let dead: Vec<(i64, String)> =
-            self.sessions.values().filter_map(|s| s.poll_dead().map(|w| (s.sid, w))).collect();
+        let closed_windows = self.x11.as_ref().map(X11::closed_windows).unwrap_or_default();
+        let dead: Vec<(i64, String)> = self.sessions.values().filter_map(|s| {
+            if s.watched_win.lock().unwrap().is_some_and(|win| closed_windows.contains(&win)) {
+                return Some((s.sid, "stream window closed".into()));
+            }
+            s.poll_dead().map(|why| (s.sid, why))
+        }).collect();
         for (sid, why) in dead {
             self.close_session(sid, &why, true);
         }
@@ -1711,6 +1795,7 @@ impl Host {
             for s in self.sessions.values() {
                 s.sync_x11_title(x);
                 s.sync_x11_icon(x);
+                s.watch_window_close(x);
                 s.sync_window_shape(x);
                 s.sync_key_focus(x);
             }
@@ -1811,6 +1896,7 @@ fn h264_only(sdp: &str) -> String {
 
 const BINDINGS: &str = "keys: everything is sent as real key presses (Ctrl+C/V/A, Alt+Tab, arrows, F-keys…)
   Esc            → Android BACK      (Shift+Esc sends a real Escape)
+  Ctrl+Alt+A     → Smart Connect playback settings
   Ctrl+Alt+B     → BACK   (also mouse back button)
   Ctrl+Alt+H     → HOME
   Ctrl+Alt+R     → RECENTS (app switcher)
@@ -1876,6 +1962,14 @@ fn serve_control(tx: mpsc::Sender<Ev>) -> Result<()> {
                 let Ok(mut w) = conn.try_clone() else { return };
                 for line in BufReader::new(conn).lines().map_while(Result::ok) {
                     let reply = match serde_json::from_str::<Value>(&line) {
+                        Ok(v) if v["cmd"] == "network_outputs" => {
+                            let outputs: Vec<_> = network_audio::playback_outputs().into_iter()
+                                .map(|(id, name)| json!({"id": id, "name": name})).collect();
+                            json!({"ok": true, "outputs": outputs}).to_string()
+                        }
+                        Ok(v) if v["cmd"] == "network_playback" && v["output"].as_str().is_some_and(|id| {
+                            !network_audio::playback_outputs().iter().any(|(key, _)| key == id)
+                        }) => json!({"ok": false, "message": "That audio output is no longer available"}).to_string(),
                         Ok(v) => {
                             let (rtx, rrx) = mpsc::channel();
                             if tx.send(Ev::Ctl(v, rtx)).is_err() {
@@ -2016,6 +2110,7 @@ fn main() -> Result<()> {
         services.extend([network_audio::CALL_NOTIFICATIONS, network_audio::OTHER_NOTIFICATIONS]);
     }
     watch(&services, tx.clone())?;
+    watch_phone_connection(tx.clone())?;
     let d = Daemon::connect()?;
     if is_host {
         // Launchers of streams not opened for three months go; the ones in use are touched when written.
@@ -2035,7 +2130,7 @@ fn main() -> Result<()> {
         own_apps: matches!(mode, "--host" | "--app"),
         answer_views: is_host,
         background,
-        network_audio: network_audio::Controller::new(is_host && env(network_audio::ENV_ENABLE).as_deref() == Some("1")),
+        network_audio: network_audio::Controller::new(is_host && env(network_audio::ENV_ENABLE).as_deref() == Some("1"), false),
         actions: actions::PendingActions::default(),
         resize,
         last_resize_poll: Instant::now(),
@@ -2071,6 +2166,10 @@ fn main() -> Result<()> {
                         h.close_all("daemon went away", false);
                         h.main_loop.quit();
                         return glib::ControlFlow::Break;
+                    }
+                    Ev::PhoneConnected(connected) => {
+                        let d = h.d.clone();
+                        h.network_audio.set_connected(&d, connected);
                     }
                     Ev::Phone(svc, data) => {
                         if let Err(e) = h.on_frame(svc, &data) {
@@ -2205,7 +2304,7 @@ mod tests {
             own_apps: true,
             answer_views,
             background: true,
-            network_audio: network_audio::Controller::new(false),
+            network_audio: network_audio::Controller::new(false, true),
             actions: actions::PendingActions::default(),
             resize: false,
             last_resize_poll: Instant::now(),
@@ -2259,6 +2358,40 @@ mod tests {
             commands.iter().map(|(svc, msg)| (*svc, msg["cmd"].as_i64().unwrap())).collect::<Vec<_>>(),
             [(21, 1), (21, 5)],
         );
+    }
+
+    #[test]
+    fn destroying_the_last_x11_stream_window_stops_network_audio() {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, WindowClass};
+        let Some(x) = X11::connect() else { return };
+        gst::init().unwrap();
+        let (mut host, daemon) = test_host(true);
+        let root = x.conn.setup().roots[0].root;
+        let window = x.conn.generate_id().unwrap();
+        x.conn.create_window(0, window, root, 0, 0, 64, 64, 0, WindowClass::INPUT_OUTPUT,
+            0, &CreateWindowAux::new()).unwrap().check().unwrap();
+        let stream = Session::new(
+            SessionInfo {
+                sid: 42, pkg: "mobile".into(), user_id: json!(0), cmp: Value::Null,
+                shortcut_id: Value::Null, title: "Virtual Phone".into(), headless: false,
+            },
+            ice::CandidateFilter::Any,
+            host.d.clone(),
+        ).unwrap();
+        stream.st.lock().unwrap().display_id = Some(5);
+        *stream.found_win.lock().unwrap() = Some(window);
+        stream.watch_window_close(&x);
+        host.x11 = Some(x);
+        host.sessions.insert(42, stream);
+        host.on_ctl(&json!({"cmd": "network_audio", "action": "on"}));
+        host.x11.as_ref().unwrap().conn.destroy_window(window).unwrap().check().unwrap();
+        host.tick();
+        assert!(host.sessions.is_empty());
+        let commands = sent(&daemon);
+        let audio: Vec<_> = commands.iter().filter(|(svc, _)| *svc == 21)
+            .map(|(_, msg)| msg["cmd"].as_i64().unwrap()).collect();
+        assert_eq!(audio, [1, 5]);
     }
 
     fn click(kind: &str, pkg: &str) -> Value {

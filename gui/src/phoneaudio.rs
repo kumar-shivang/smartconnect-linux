@@ -112,6 +112,7 @@ fn network_view(reply: &Value) -> NetworkAudioView {
 
 pub struct NetworkAudioRows {
     pub group: adw::PreferencesGroup,
+    pub playback: adw::ActionRow,
     media: adw::SwitchRow,
     calls: adw::SwitchRow,
     view: Cell<NetworkAudioView>,
@@ -136,11 +137,14 @@ impl NetworkAudioRows {
             .sensitive(false)
             .build();
         calls.add_prefix(&gtk::Image::from_icon_name("call-start-symbolic"));
+        let playback = adw::ActionRow::builder().title("Playback settings").activatable(true).build();
+        playback.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         group.add(&media);
         group.add(&calls);
+        group.add(&playback);
 
         let rows = Rc::new(Self {
-            group, media, calls, view: Cell::default(), updating: Cell::new(false),
+            group, playback, media, calls, view: Cell::default(), updating: Cell::new(false),
             changing: Cell::new(false), polling: Cell::new(false), revision: Cell::new(0),
         });
         for (row, command) in [(&rows.media, "network_audio"), (&rows.calls, "network_mic")] {

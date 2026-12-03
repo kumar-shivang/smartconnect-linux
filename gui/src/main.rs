@@ -18,6 +18,7 @@ mod setup;
 mod share;
 mod tray;
 mod phoneaudio;
+mod playback;
 mod webcam;
 mod window;
 
@@ -57,7 +58,20 @@ fn main() -> glib::ExitCode {
         }
     }
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
+    app.add_main_option("playback", glib::Char(0), glib::OptionFlags::NONE,
+        glib::OptionArg::None, "Open Smart Connect playback settings", None);
+    app.connect_command_line(|app, line| {
+        if line.options_dict().contains("playback") {
+            playback::show(app.upcast_ref());
+        } else {
+            app.activate();
+        }
+        glib::ExitCode::SUCCESS
+    });
     let ui: Rc<RefCell<Option<Rc<window::Ui>>>> = Rc::default();
     // Only the first activation honours `--background`; launching the app again always shows it.
     let first_activation = Rc::new(Cell::new(true));

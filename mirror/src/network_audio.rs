@@ -209,6 +209,64 @@ impl Drop for Microphone {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct Playback {
+    volume: u8,
+    muted: bool,
+    output: Option<String>,
+}
+
+impl Default for Playback {
+    fn default() -> Self {
+        Self {
+            volume: 100,
+            muted: false,
+            output: None,
+        }
+    }
+}
+
+impl Playback {
+    fn updated(&self, req: &Value) -> Result<Self> {
+        let mut next = self.clone();
+        if let Some(volume) = req.get("volume") {
+            next.volume = volume
+                .as_u64()
+                .filter(|v| *v <= 100)
+                .context("Volume must be between 0 and 100")? as u8;
+        }
+        if let Some(muted) = req.get("muted") {
+            next.muted = muted.as_bool().context("Mute must be on or off")?;
+        }
+        if let Some(output) = req.get("output") {
+            next.output = match output {
+                Value::Null => None,
+                Value::String(id) if !id.is_empty() => Some(id.clone()),
+                _ => anyhow::bail!("Invalid audio output"),
+            };
+        }
+        Ok(next)
+    }
+}
+
+pub fn playback_outputs() -> Vec<(String, String)> {
+    let Some(provider) = gst::DeviceProviderFactory::by_name("pulsedeviceprovider") else {
+        return Vec::new();
+    };
+    let mut outputs: Vec<_> = provider
+        .devices()
+        .into_iter()
+        .filter(|d| d.has_classes("Audio/Sink"))
+        .filter_map(|d| {
+            let sink = d.create_element(None).ok()?;
+            let id = sink.property::<Option<String>>("device")?;
+            Some((id, d.display_name().to_string()))
+        })
+        .collect();
+    outputs.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+    outputs
+}
+
 struct Receiver {
     pipeline: gst::Pipeline,
     webrtc: gst::Element,
@@ -216,6 +274,8 @@ struct Receiver {
     candidates: mpsc::Receiver<(u32, String)>,
     last_buffer: Arc<Mutex<Option<Instant>>>,
     microphone: Option<Microphone>,
+    gain: gst::Element,
+    output: gst::Element,
 }
 
 impl Receiver {
@@ -252,7 +312,7 @@ impl Receiver {
             .build()?;
         let output = gst::parse::bin_from_description(
             &format!(
-                "queue ! rtpopusdepay ! opusdec ! audioconvert ! audioresample name=audio ! {sink} name={OUTPUT_SINK}"
+                "queue ! rtpopusdepay ! opusdec ! audioconvert ! audioresample name=audio ! volume name=playback-gain ! {sink} name={OUTPUT_SINK}"
             ),
             true,
         )
@@ -304,6 +364,12 @@ impl Receiver {
                 gst::PadProbeReturn::Ok
             });
 
+        let gain = output
+            .by_name("playback-gain")
+            .context("missing audio volume control")?;
+        let output = output
+            .by_name(OUTPUT_SINK)
+            .context("missing audio output")?;
         let receive = Self {
             pipeline,
             webrtc,
@@ -311,6 +377,8 @@ impl Receiver {
             candidates,
             last_buffer,
             microphone,
+            gain,
+            output,
         };
         receive.pipeline.set_state(gst::State::Playing)?;
         let offer =
@@ -331,6 +399,35 @@ impl Receiver {
         );
         request(&receive.webrtc, "set-local-description", &answer)?;
         Ok((receive, text.to_string()))
+    }
+
+    fn pulse_output(&self) -> Option<gst::Element> {
+        let is_pulse = |el: &gst::Element| el.factory().is_some_and(|f| f.name() == "pulsesink");
+        if is_pulse(&self.output) {
+            return Some(self.output.clone());
+        }
+        self.output
+            .downcast_ref::<gst::Bin>()?
+            .iterate_recurse()
+            .into_iter()
+            .filter_map(Result::ok)
+            .find(is_pulse)
+    }
+
+    fn apply_playback(&self, settings: &Playback, switch_output: bool) -> Result<()> {
+        if switch_output {
+            let sink = self
+                .pulse_output()
+                .context("This audio backend does not support switching outputs")?;
+            sink.set_property(
+                "device",
+                settings.output.as_deref().unwrap_or("@DEFAULT_SINK@"),
+            );
+        }
+        self.gain
+            .set_property("volume", f64::from(settings.volume) / 100.0);
+        self.gain.set_property("mute", settings.muted);
+        Ok(())
     }
 
     fn playback_error(&self) -> Option<String> {
@@ -373,7 +470,12 @@ impl Drop for Receiver {
 const OUTPUT_SINK: &str = "network-audio-sink";
 const START_TIMEOUT: Duration = Duration::from_secs(12);
 
-type AudioSetup = (Receiver, String, crate::ice::CandidateFilter);
+type AudioSetup = (
+    Receiver,
+    String,
+    crate::ice::CandidateFilter,
+    Option<String>,
+);
 
 struct Attempt {
     request: u32,
@@ -422,27 +524,54 @@ impl Attempt {
 /// One phone-wide audio session shared by streamed media and cellular calls.
 pub struct Controller {
     enabled: bool,
+    connected: bool,
     mic_enabled: bool,
     call: Option<String>,
     restart_after: Option<Instant>,
     next_request: u32,
     attempt: Option<Attempt>,
     error: Option<String>,
+    playback: Playback,
 }
 
 impl Controller {
-    pub fn new(enabled: bool) -> Self {
+    pub fn new(enabled: bool, connected: bool) -> Self {
         let next_request = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(1, |d| (d.as_nanos() % i32::MAX as u128) as u32 + 1);
         Self {
             enabled,
+            connected,
             mic_enabled: false,
             call: None,
             restart_after: None,
             next_request,
             attempt: None,
             error: None,
+            playback: Playback::default(),
+        }
+    }
+
+    pub fn playback(&mut self, req: &Value) -> Result<Value> {
+        let next = self.playback.updated(req)?;
+        let receiver = self.attempt.as_ref().and_then(|a| a.receiver.as_ref());
+        if self.playback != next {
+            if let Some(receiver) = receiver {
+                receiver.apply_playback(&next, self.playback.output != next.output)?;
+            }
+            self.playback = next;
+        }
+        Ok(json!({
+            "ok": true, "volume": self.playback.volume, "muted": self.playback.muted,
+            "output": self.playback.output,
+            "canSwitchOutput": receiver.is_none_or(|r| r.pulse_output().is_some()),
+        }))
+    }
+
+    pub fn set_connected(&mut self, daemon: &crate::Daemon, connected: bool) {
+        self.connected = connected;
+        if !connected {
+            self.shutdown(daemon, false);
         }
     }
 
@@ -471,7 +600,7 @@ impl Controller {
 
     pub fn on_notification(&mut self, daemon: &crate::Daemon, notification: &Value, visible: bool) {
         let had_call = self.call.is_some();
-        if !track_call(&mut self.call, notification) || !self.mic_enabled {
+        if !self.connected || !track_call(&mut self.call, notification) || !self.mic_enabled {
             return;
         }
         if had_call {
@@ -516,7 +645,7 @@ impl Controller {
 
     pub fn update(&mut self, daemon: &crate::Daemon, visible: bool) {
         let call_active = self.wants_call();
-        if !(self.enabled && visible || call_active) {
+        if !self.connected || !(self.enabled && visible || call_active) {
             self.stop(daemon, true);
             return;
         }
@@ -542,7 +671,17 @@ impl Controller {
         };
         if let Some(preparing) = &attempt.preparing {
             match preparing.try_recv() {
-                Ok(Ok((receiver, answer, filter))) => {
+                Ok(Ok((receiver, answer, filter, missing_output))) => {
+                    if missing_output.is_some() && self.playback.output == missing_output {
+                        self.playback.output = None;
+                    }
+                    if receiver
+                        .apply_playback(&self.playback, self.playback.output.is_some())
+                        .is_err()
+                    {
+                        self.playback.output = None;
+                        let _ = receiver.apply_playback(&self.playback, false);
+                    }
                     let sid = attempt.sid.expect("audio setup requires a matched offer");
                     daemon.send(SERVICE, message(3, json!({
                         "error": 0, "sessionId": sid, "protocol": 1,
@@ -637,6 +776,7 @@ impl Controller {
                 };
                 let (tx, rx) = mpsc::channel();
                 let mic_source = self.mic_enabled.then_some("pulsesrc");
+                let output = self.playback.output.clone();
                 std::thread::Builder::new()
                     .name("smartconnect-audio-setup".into())
                     .spawn(move || {
@@ -644,10 +784,12 @@ impl Controller {
                             .as_ref()
                             .and_then(crate::ice::pc_address_from_status);
                         let filter = crate::ice::CandidateFilter::current(address);
-                        let _ = tx.send(
-                            Receiver::new(&offer, "autoaudiosink", mic_source)
-                                .map(|(receiver, answer)| (receiver, answer, filter)),
-                        );
+                        let missing_output = output
+                            .filter(|id| !playback_outputs().iter().any(|(key, _)| key == id));
+                        let _ =
+                            tx.send(Receiver::new(&offer, "autoaudiosink", mic_source).map(
+                                |(receiver, answer)| (receiver, answer, filter, missing_output),
+                            ));
                     })
                     .context("starting audio setup thread")?;
                 // Dropping the attempt on stop also discards any late result from this worker.
@@ -739,6 +881,7 @@ impl Controller {
             .is_some_and(|mic| mic.active);
         let (status, message) = match (self.enabled, &self.error, &self.attempt) {
             (false, _, _) if !self.mic_enabled => ("disabled", "Network audio is off"),
+            _ if !self.connected => ("disconnected", "Connect your phone to use network audio"),
             (_, None, None) if self.mic_enabled && !self.enabled => {
                 ("waiting-for-call", "Waiting for a phone call")
             }
@@ -789,6 +932,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn playback_patch_keeps_volume_and_mute_independent() {
+        let current = Playback::default();
+        let quieter = current.updated(&json!({"volume": 35})).unwrap();
+        let muted = quieter.updated(&json!({"muted": true})).unwrap();
+        assert_eq!(muted.volume, 35);
+        assert!(muted.muted);
+        let unmuted = muted.updated(&json!({"muted": false})).unwrap();
+        assert_eq!(unmuted.volume, 35);
+        assert!(!unmuted.muted);
+        assert!(muted.updated(&json!({"volume": 150})).is_err());
+        assert!(muted.updated(&json!({"output": true})).is_err());
+    }
+
+    #[test]
     fn native_call_gate_tracks_the_call_and_ignores_unrelated_notifications() {
         let mut call = None;
         let event = |key, event, call_type, pkg| {
@@ -819,7 +976,7 @@ mod tests {
         let daemon = crate::Daemon {
             cmd: Mutex::new(cmd),
         };
-        let mut audio = Controller::new(false);
+        let mut audio = Controller::new(false, true);
         let call = json!({
             "key": "active-call", "type": 6, "event": 1,
             "data": {"callType": 2, "package_name": "com.google.android.dialer"}
@@ -839,6 +996,25 @@ mod tests {
             .collect();
         assert_eq!(commands[0]["data"]["cmd"], 1);
         assert_eq!(commands[1]["data"]["cmd"], 5);
+    }
+
+    #[test]
+    fn lost_phone_session_stops_audio_and_blocks_restart_until_reconnect() {
+        let (cmd, _) = std::os::unix::net::UnixStream::pair().unwrap();
+        let daemon = crate::Daemon {
+            cmd: Mutex::new(cmd),
+        };
+        let mut audio = Controller::new(true, true);
+        audio.update(&daemon, true);
+        assert!(audio.attempt.is_some());
+        audio.set_connected(&daemon, false);
+        assert!(audio.attempt.is_none());
+        audio.update(&daemon, true);
+        assert!(audio.attempt.is_none());
+        assert_eq!(audio.status()["status"], "disconnected");
+        audio.set_connected(&daemon, true);
+        audio.update(&daemon, true);
+        assert!(audio.attempt.is_some());
     }
 
     #[test]
@@ -874,7 +1050,7 @@ mod tests {
             cmd: Mutex::new(cmd),
         };
         let mut received = BufReader::new(peer);
-        let mut audio = Controller::new(false);
+        let mut audio = Controller::new(false, true);
         audio.update(&daemon, true);
         assert_eq!(audio.status()["status"], "disabled");
         audio.enable(true, &daemon);
@@ -960,6 +1136,16 @@ mod tests {
                 Receiver::new(&offer_sdp, "fakesink sync=false async=false", source)
                     .with_context(|| format!("synthetic Opus offer:\n{offer_sdp}"))?
             };
+            rx.apply_playback(
+                &Playback {
+                    volume: 35,
+                    muted: true,
+                    output: None,
+                },
+                false,
+            )?;
+            assert!((rx.gain.property::<f64>("volume") - 0.35).abs() < 1e-6);
+            assert!(rx.gain.property::<bool>("mute"));
             let answer = gst_sdp::SDPMessage::parse_buffer(answer.as_bytes())
                 .map_err(|_| anyhow!("invalid answer"))?;
             let answer = gst_webrtc::WebRTCSessionDescription::new(

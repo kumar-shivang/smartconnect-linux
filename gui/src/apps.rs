@@ -109,6 +109,15 @@ pub(crate) fn network_audio(command: &str, action: &str) -> Result<Value, String
     }
 }
 
+pub(crate) fn playback_request(req: &Value) -> Result<Value, String> {
+    let reply = host_call(req).ok_or("Connect your phone to open playback settings")?;
+    if reply["ok"] == true {
+        Ok(reply)
+    } else {
+        Err(reply["message"].as_str().unwrap_or("Could not update playback").to_owned())
+    }
+}
+
 fn host_running() -> bool {
     UnixStream::connect(host_socket()).is_ok()
 }

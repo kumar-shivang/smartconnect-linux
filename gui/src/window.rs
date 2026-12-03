@@ -801,6 +801,12 @@ impl Ui {
             }
             None => glib::ControlFlow::Break,
         });
+        let window = self.window.downgrade();
+        self.phone.network_audio.playback.connect_activated(move |_| {
+            if let Some(app) = window.upgrade().and_then(|w| w.application()) {
+                crate::playback::show(&app);
+            }
+        });
         let audio = Rc::downgrade(&self.phone.network_audio);
         glib::timeout_add_seconds_local(2, move || {
             let Some(audio) = audio.upgrade() else { return glib::ControlFlow::Break };

@@ -78,6 +78,7 @@ pub struct Daemon {
     reconnect_nudge: tokio::sync::Notify,
     /// One connect attempt at a time (desktop button, CLI and the loop share BlueZ).
     pub(crate) connect_lock: tokio::sync::Mutex<()>,
+    pub(crate) owned_phone_audio: tokio::sync::Mutex<Option<String>>,
     /// Whether Connect may wake a backgrounded phone over Bluetooth LE (`--no-ble-wake` turns it off).
     ble_wake: std::sync::atomic::AtomicBool,
     /// The paired phone's last LAN address (from its session or mDNS advert), for presence probes.
@@ -133,6 +134,7 @@ impl Daemon {
             reconnecting: std::sync::atomic::AtomicBool::new(false),
             reconnect_nudge: tokio::sync::Notify::new(),
             connect_lock: tokio::sync::Mutex::new(()),
+            owned_phone_audio: tokio::sync::Mutex::new(None),
             ble_wake: std::sync::atomic::AtomicBool::new(true),
             phone_ip: Mutex::new(phone_ip),
             status,
@@ -200,6 +202,10 @@ impl Daemon {
     /// Whether the daemon may reconnect on its own: not connected, and the user didn't disconnect.
     pub fn should_dial_back(&self) -> bool {
         !self.is_connected() && !self.user_disconnected.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn allows_auto_audio(&self) -> bool {
+        self.is_connected() && !self.user_disconnected.load(Ordering::SeqCst)
     }
 
     /// Desktop-side Disconnect: close the session; stay disconnected until the user connects again.
@@ -551,6 +557,9 @@ async fn handle(daemon: Arc<Daemon>, acceptor: TlsAcceptor, tcp: TcpStream, peer
             // svc 0 cmd 6: the user tapped Disconnect on the phone.
             daemon.user_disconnected.store(true, Ordering::SeqCst);
             info!(%peer, "phone disconnected on the user's request; not reconnecting");
+        }
+        if daemon.user_disconnected.load(Ordering::SeqCst) {
+            crate::phone_audio::on_intentional_disconnect(daemon.clone());
         } else if daemon.should_dial_back() {
             daemon.spawn_auto_reconnect("session dropped");
         }
