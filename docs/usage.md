@@ -817,6 +817,27 @@ The setting defaults to off. The command changes it for the current stream host.
 `SMARTCONNECT_NETWORK_AUDIO=1` in the daemon's environment to enable it whenever the host starts.
 The PC uses its default GStreamer audio output.
 
+### Take a phone call on Linux
+
+Enable the microphone for the current stream host:
+
+```sh
+smartconnect-mirror --network-mic on
+smartconnect-mirror --network-mic status
+smartconnect-mirror --network-mic off
+```
+
+Answer from the Linux call notification or on the phone. If audio stays on the
+handset, use the phone's Smart Connect call notification to switch audio to the
+PC. The call can start its own network audio session with every streamed window
+closed. Keep phone notification sync enabled for the Dialer.
+
+The microphone starts off after every host restart. Android must report an
+active cellular call through Google Phone or Android Dialer and request PC
+microphone audio before the stream host opens the default PulseAudio or
+PipeWire-Pulse input. The status field `microphoneActive` shows whether the
+input is open. Media playback is controlled separately by `--network-audio`.
+
 ## Phone audio on this PC
 
 Status: 🟡 the Bluetooth route is verified on a phone; the Smart Connect switch and command are

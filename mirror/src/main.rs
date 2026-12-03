@@ -1349,7 +1349,7 @@ impl Host {
     fn close_session(&mut self, sid: i64, why: &str, tell_phone: bool) {
         if let Some(s) = self.sessions.remove(&sid) {
             if !self.has_visible_stream() {
-                self.network_audio.stop(&self.d, true);
+                self.network_audio.update(&self.d, false);
             }
             s.close(why, tell_phone);
         }
@@ -1360,6 +1360,7 @@ impl Host {
     }
 
     fn close_all(&mut self, why: &str, tell_phone: bool) {
+        self.network_audio.shutdown(&self.d, tell_phone);
         for sid in self.sessions.keys().copied().collect::<Vec<_>>() {
             self.close_session(sid, why, tell_phone);
         }
@@ -1371,6 +1372,11 @@ impl Host {
             17 => return self.on_svc17(msg),
             network_audio::SERVICE => {
                 self.network_audio.on_frame(&self.d, msg);
+                return Ok(());
+            }
+            network_audio::CALL_NOTIFICATIONS | network_audio::OTHER_NOTIFICATIONS => {
+                let visible = self.has_visible_stream();
+                self.network_audio.on_notification(&self.d, msg, visible);
                 return Ok(());
             }
             actions::SERVICE_LOCAL_EVENTS => return self.on_local_event(msg),
@@ -1654,13 +1660,14 @@ impl Host {
                 _ => json!({ "ok": false, "message": "no such session" }),
             },
             "apps" => json!({ "ok": true, "apps": self.apps }),
-            "network_audio" => {
+            "network_audio" | "network_mic" => {
+                let mic = v["cmd"] == "network_mic";
                 match v["action"].as_str() {
-                    Some("on") => self.network_audio.enable(true, &self.d),
-                    Some("off") => self.network_audio.enable(false, &self.d),
+                    Some(action @ ("on" | "off")) if mic => self.network_audio.enable_mic(action == "on", &self.d),
+                    Some(action @ ("on" | "off")) => self.network_audio.enable(action == "on", &self.d),
                     Some("status") => {}
                     None if v["action"].is_null() => {}
-                    _ => return json!({"ok": false, "message": "network_audio needs on, off or status"}),
+                    _ => return json!({"ok": false, "message": "network audio and mic controls need on, off or status"}),
                 }
                 let visible = self.has_visible_stream();
                 self.network_audio.update(&self.d, visible);
@@ -1677,7 +1684,7 @@ impl Host {
                 json!({ "ok": true, "message": "requested" })
             }
             _ => {
-                json!({ "ok": false, "message": "commands: app {pkg,cmp?}, sessions, close {sessionId}, apps, mirror, desktop, network_audio {action?}" })
+                json!({ "ok": false, "message": "commands: app {pkg,cmp?}, sessions, close {sessionId}, apps, mirror, desktop, network_audio {action?}, network_mic {action?}" })
             }
         }
     }
@@ -1809,7 +1816,7 @@ const BINDINGS: &str = "keys: everything is sent as real key presses (Ctrl+C/V/A
   Ctrl+Alt+R     → RECENTS (app switcher)
   Super combos are usually taken by the desktop compositor.";
 
-const USAGE: &str = "usage: smartconnect-mirror [--host [--resize] | --desktop | --app PKG [CMP] | --list-apps | --sessions | --close SESSIONID | --network-audio [on|off|status]]
+const USAGE: &str = "usage: smartconnect-mirror [--host [--resize] | --desktop | --app PKG [CMP] | --list-apps | --sessions | --close SESSIONID | --network-audio [on|off|status] | --network-mic [on|off|status]]
   (no args)        mirror the whole phone screen
   --desktop        Ready For desktop on a phone virtual display (experimental)
   --host           stay up: open a window for every stream the phone starts here (notification
@@ -1823,6 +1830,7 @@ const USAGE: &str = "usage: smartconnect-mirror [--host [--resize] | --desktop |
   --sessions       print the host's open sessions (JSON)
   --close SID      close one host session
   --network-audio [on|off|status]  control phone-to-PC network audio on the stream host
+  --network-mic [on|off|status]    opt in to the PC microphone for phone calls
 environment:
   SMARTCONNECT_BACKGROUND_ACTIONS=0   notification action buttons open a window like Open does
   SMARTCONNECT_NETWORK_AUDIO=1        enable network audio for streamed windows
@@ -1947,12 +1955,13 @@ fn main() -> Result<()> {
             println!("{}", host_call(&json!({ "cmd": "close", "sessionId": sid })).context("no host running")?);
             return Ok(());
         }
-        "--network-audio" => {
+        flag @ ("--network-audio" | "--network-mic") => {
+            let command = if flag == "--network-mic" { "network_mic" } else { "network_audio" };
             let action = args.get(1).map(String::as_str).unwrap_or("status");
             if !matches!(action, "on" | "off" | "status") || args.len() > 2 {
-                bail!("usage: smartconnect-mirror --network-audio [on|off|status]");
+                bail!("usage: smartconnect-mirror {flag} [on|off|status]");
             }
-            let response = host_call(&json!({"cmd": "network_audio", "action": action})).context("no stream host running")?;
+            let response = host_call(&json!({"cmd": command, "action": action})).context("no stream host running")?;
             println!("{response}");
             if response["ok"] != true {
                 bail!("stream host rejected the network audio command");
@@ -2001,9 +2010,13 @@ fn main() -> Result<()> {
     let main_loop = glib::MainLoop::new(None, false);
 
     let (tx, rx) = mpsc::channel::<Ev>();
-    watch(&[1, 15, 17, network_audio::SERVICE, actions::SERVICE_LOCAL_EVENTS], tx.clone())?;
-    let d = Daemon::connect()?;
     let is_host = mode == "--host";
+    let mut services = vec![1, 15, 17, network_audio::SERVICE, actions::SERVICE_LOCAL_EVENTS];
+    if is_host {
+        services.extend([network_audio::CALL_NOTIFICATIONS, network_audio::OTHER_NOTIFICATIONS]);
+    }
+    watch(&services, tx.clone())?;
+    let d = Daemon::connect()?;
     if is_host {
         // Launchers of streams not opened for three months go; the ones in use are touched when written.
         winicon::prune_launchers(&winicon::launcher_dir(), Duration::from_secs(90 * 24 * 3600));
@@ -2055,8 +2068,6 @@ fn main() -> Result<()> {
             while let Ok(ev) = rx.try_recv() {
                 match ev {
                     Ev::DaemonGone => {
-                        let d = h.d.clone();
-                        h.network_audio.stop(&d, false);
                         h.close_all("daemon went away", false);
                         h.main_loop.quit();
                         return glib::ControlFlow::Break;

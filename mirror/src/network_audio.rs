@@ -1,4 +1,4 @@
-//! The separate, receive-only Opus session used by the phone's streamed displays.
+//! The phone-wide Opus session for streamed media and opt-in call audio.
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,36 @@ fn start(request: u32, instance: u32) -> Value {
             "channels": 2, "encoding": 16, "port": 0,
         }),
     )
+}
+
+pub const CALL_NOTIFICATIONS: i64 = 5;
+pub const OTHER_NOTIFICATIONS: i64 = 37;
+
+fn track_call(call: &mut Option<String>, notification: &Value) -> bool {
+    let Some(key) = notification["key"].as_str().filter(|key| !key.is_empty()) else {
+        return false;
+    };
+    let data = &notification["data"];
+    if matches!(notification["event"].as_i64(), Some(0 | 1))
+        && notification["type"] == 6
+        && data["callType"] == 2
+        && data["isVideo"] != true
+        && matches!(
+            data["package_name"].as_str(),
+            Some("com.google.android.dialer" | "com.android.dialer")
+        )
+    {
+        if call.as_deref() == Some(key) {
+            return false;
+        }
+        *call = Some(key.to_owned());
+        true
+    } else if call.as_deref() == Some(key) {
+        *call = None;
+        true
+    } else {
+        false
+    }
 }
 
 fn read_offer(body: &Value, request: u32) -> Result<Option<(i64, String)>> {
@@ -82,16 +112,114 @@ fn request(
     Ok(reply)
 }
 
+struct Microphone {
+    source: gst::Bin,
+    selector: gst::Element,
+    silence_pad: gst::Pad,
+    mic_pad: gst::Pad,
+    active: bool,
+}
+
+impl Microphone {
+    fn new(
+        pipeline: &gst::Pipeline,
+        webrtc: &gst::Element,
+        source: &str,
+        payload: i32,
+    ) -> Result<Self> {
+        const PCM: &str = "audio/x-raw,format=S16LE,rate=48000,channels=2,layout=interleaved";
+        const QUEUE: &str =
+            "queue leaky=downstream max-size-buffers=4 max-size-bytes=0 max-size-time=0";
+        let source = gst::parse::bin_from_description(
+            &format!("{source} ! audioconvert ! audioresample ! {PCM} ! {QUEUE}"),
+            true,
+        )
+        .context("building PC microphone capture")?;
+        // The parent can play and negotiate with silence while the microphone stays closed.
+        source.set_locked_state(true);
+        let transmit = gst::parse::bin_from_description(&format!(
+            "audiotestsrc is-live=true wave=silence ! {PCM} ! {QUEUE} ! route.sink_0 \
+             input-selector name=route sync-streams=false ! opusenc ! rtpopuspay pt={payload} ! \
+             application/x-rtp,media=audio,encoding-name=OPUS,clock-rate=48000,encoding-params=(string)2,payload={payload} ! identity",
+        ), true).context("building outgoing Opus stream")?;
+        pipeline.add_many([source.upcast_ref::<gst::Element>(), transmit.upcast_ref()])?;
+        let selector = transmit
+            .by_name("route")
+            .context("missing audio input selector")?;
+        let silence_pad = selector
+            .static_pad("sink_0")
+            .context("missing silence input")?;
+        let mic_pad = selector
+            .request_pad_simple("sink_%u")
+            .context("missing microphone input")?;
+        // Link at the pipeline level through the transmitter bin's ghost pad.
+        let mic_input = gst::GhostPad::with_target(&mic_pad)?;
+        mic_input.set_active(true)?;
+        transmit.add_pad(&mic_input)?;
+        source
+            .static_pad("src")
+            .context("missing microphone output")?
+            .link(&mic_input)?;
+        let rtc_pad = webrtc
+            .request_pad_simple("sink_0")
+            .context("missing outgoing WebRTC audio pad")?;
+        transmit
+            .static_pad("src")
+            .context("missing outgoing audio pad")?
+            .link(&rtc_pad)?;
+        rtc_pad
+            .property::<gst_webrtc::WebRTCRTPTransceiver>("transceiver")
+            .set_property(
+                "direction",
+                gst_webrtc::WebRTCRTPTransceiverDirection::Sendrecv,
+            );
+        selector.set_property("active-pad", &silence_pad);
+        Ok(Self {
+            source,
+            selector,
+            silence_pad,
+            mic_pad,
+            active: false,
+        })
+    }
+
+    fn set_active(&mut self, active: bool) -> Result<()> {
+        if self.active == active {
+            return Ok(());
+        }
+        if active {
+            if let Err(error) = self.source.set_state(gst::State::Playing) {
+                let _ = self.source.set_state(gst::State::Null);
+                return Err(error).context("opening the default PC microphone");
+            }
+            self.selector.set_property("active-pad", &self.mic_pad);
+        } else {
+            self.selector.set_property("active-pad", &self.silence_pad);
+            self.source.set_state(gst::State::Null)?;
+        }
+        self.active = active;
+        Ok(())
+    }
+}
+
+impl Drop for Microphone {
+    fn drop(&mut self) {
+        self.selector.set_property("active-pad", &self.silence_pad);
+        let _ = self.source.set_state(gst::State::Null);
+    }
+}
+
 struct Receiver {
     pipeline: gst::Pipeline,
     webrtc: gst::Element,
     mid: String,
     candidates: mpsc::Receiver<(u32, String)>,
     last_buffer: Arc<Mutex<Option<Instant>>>,
+    microphone: Option<Microphone>,
 }
 
 impl Receiver {
-    fn new(offer: &str, sink: &str) -> Result<(Self, String)> {
+    fn new(offer: &str, sink: &str, mic_source: Option<&str>) -> Result<(Self, String)> {
         let sdp = gst_sdp::SDPMessage::parse_buffer(offer.as_bytes())
             .map_err(|_| anyhow!("invalid audio SDP"))?;
         let mut media = sdp.medias();
@@ -130,16 +258,25 @@ impl Receiver {
         )
         .context("building network audio playback")?;
         pipeline.add_many([&webrtc, output.upcast_ref()])?;
-        let caps = gst::Caps::builder("application/x-rtp")
-            .field("media", "audio")
-            .field("encoding-name", "OPUS")
-            .field("clock-rate", 48000i32)
-            .field("payload", payload)
-            .build();
-        webrtc.emit_by_name::<gst_webrtc::WebRTCRTPTransceiver>(
-            "add-transceiver",
-            &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &caps],
-        );
+        let sendrecv = !audio
+            .attributes()
+            .chain(sdp.attributes())
+            .any(|a| matches!(a.key(), "sendonly" | "recvonly" | "inactive"));
+        let microphone = if let Some(source) = mic_source.filter(|_| sendrecv) {
+            Some(Microphone::new(&pipeline, &webrtc, source, payload)?)
+        } else {
+            let caps = gst::Caps::builder("application/x-rtp")
+                .field("media", "audio")
+                .field("encoding-name", "OPUS")
+                .field("clock-rate", 48000i32)
+                .field("payload", payload)
+                .build();
+            webrtc.emit_by_name::<gst_webrtc::WebRTCRTPTransceiver>(
+                "add-transceiver",
+                &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &caps],
+            );
+            None
+        };
 
         let (tx, candidates) = mpsc::channel();
         webrtc.connect("on-ice-candidate", false, move |args| {
@@ -173,6 +310,7 @@ impl Receiver {
             mid,
             candidates,
             last_buffer,
+            microphone,
         };
         receive.pipeline.set_state(gst::State::Playing)?;
         let offer =
@@ -182,9 +320,14 @@ impl Receiver {
             .context("missing audio answer")?;
         let answer = reply.get::<gst_webrtc::WebRTCSessionDescription>("answer")?;
         let text = answer.sdp().as_text()?;
+        let direction = if receive.microphone.is_some() {
+            "a=sendrecv"
+        } else {
+            "a=recvonly"
+        };
         ensure!(
-            text.lines().any(|line| line == "a=recvonly"),
-            "network audio answer is not receive-only"
+            text.lines().any(|line| line == direction),
+            "network audio answer is missing {direction}"
         );
         request(&receive.webrtc, "set-local-description", &answer)?;
         Ok((receive, text.to_string()))
@@ -222,6 +365,7 @@ impl Receiver {
 
 impl Drop for Receiver {
     fn drop(&mut self) {
+        drop(self.microphone.take());
         let _ = self.pipeline.set_state(gst::State::Null);
     }
 }
@@ -238,11 +382,49 @@ struct Attempt {
     preparing: Option<mpsc::Receiver<Result<AudioSetup>>>,
     receiver: Option<Receiver>,
     filter: Option<crate::ice::CandidateFilter>,
+    reverse: Option<Reverse>,
 }
 
-/// One phone-wide audio session shared by the host's visible stream windows.
+struct Reverse {
+    sid: i64,
+    ready: bool,
+    requested: bool,
+}
+
+fn mic_state(sid: i64, active: bool) -> Value {
+    message(
+        4,
+        json!({"sessionId": sid, "state": if active { 1 } else { 2 }, "reason": 0, "msg": ""}),
+    )
+}
+
+impl Attempt {
+    fn sync_mic(&mut self, daemon: &crate::Daemon, call_active: bool) -> Result<()> {
+        let (Some(reverse), Some(receiver)) = (&self.reverse, &mut self.receiver) else {
+            return Ok(());
+        };
+        let connected = receiver
+            .webrtc
+            .property::<gst_webrtc::WebRTCPeerConnectionState>("connection-state")
+            == gst_webrtc::WebRTCPeerConnectionState::Connected;
+        let Some(mic) = &mut receiver.microphone else {
+            return Ok(());
+        };
+        let active = call_active && reverse.ready && reverse.requested && connected;
+        if mic.active != active {
+            mic.set_active(active)?;
+            daemon.send(SERVICE, mic_state(reverse.sid, active));
+        }
+        Ok(())
+    }
+}
+
+/// One phone-wide audio session shared by streamed media and cellular calls.
 pub struct Controller {
     enabled: bool,
+    mic_enabled: bool,
+    call: Option<String>,
+    restart_after: Option<Instant>,
     next_request: u32,
     attempt: Option<Attempt>,
     error: Option<String>,
@@ -255,6 +437,9 @@ impl Controller {
             .map_or(1, |d| (d.as_nanos() % i32::MAX as u128) as u32 + 1);
         Self {
             enabled,
+            mic_enabled: false,
+            call: None,
+            restart_after: None,
             next_request,
             attempt: None,
             error: None,
@@ -264,17 +449,61 @@ impl Controller {
     pub fn enable(&mut self, enabled: bool, daemon: &crate::Daemon) {
         self.enabled = enabled;
         self.error = None;
-        if !enabled {
+        if !enabled && !self.wants_call() {
             self.stop(daemon, true);
         }
     }
 
-    pub fn stop(&mut self, daemon: &crate::Daemon, tell_phone: bool) {
-        if let Some(attempt) = self.attempt.take() {
-            if tell_phone {
-                daemon.send(SERVICE, message(5, json!({"requestId": attempt.request, "sessionId": attempt.sid.unwrap_or(0)})));
+    pub fn enable_mic(&mut self, enabled: bool, daemon: &crate::Daemon) {
+        if self.mic_enabled != enabled || self.error.is_some() {
+            self.mic_enabled = enabled;
+            if self.attempt.is_some() {
+                // Give Android time to release the previous audio channel before the new offer.
+                self.restart_after = Some(Instant::now() + Duration::from_secs(2));
             }
+            self.stop(daemon, true);
+        }
+    }
+
+    fn wants_call(&self) -> bool {
+        self.mic_enabled && self.call.is_some()
+    }
+
+    pub fn on_notification(&mut self, daemon: &crate::Daemon, notification: &Value, visible: bool) {
+        let had_call = self.call.is_some();
+        if !track_call(&mut self.call, notification) || !self.mic_enabled {
+            return;
+        }
+        if had_call {
+            if let Some(attempt) = &mut self.attempt {
+                if let Some(reverse) = &mut attempt.reverse {
+                    reverse.requested = false;
+                }
+                if let Err(error) = attempt.sync_mic(daemon, false) {
+                    self.fail(daemon, error.to_string(), true);
+                    return;
+                }
+            }
+            self.error = None;
+        }
+        self.update(daemon, visible);
+    }
+
+    pub fn shutdown(&mut self, daemon: &crate::Daemon, tell_phone: bool) {
+        self.call = None;
+        self.stop(daemon, tell_phone);
+    }
+
+    fn stop(&mut self, daemon: &crate::Daemon, tell_phone: bool) {
+        if let Some(attempt) = self.attempt.take() {
+            let stop = message(
+                5,
+                json!({"requestId": attempt.request, "sessionId": attempt.sid.unwrap_or(0)}),
+            );
             drop(attempt);
+            if tell_phone {
+                daemon.send(SERVICE, stop);
+            }
         }
         self.error = None;
     }
@@ -286,13 +515,15 @@ impl Controller {
     }
 
     pub fn update(&mut self, daemon: &crate::Daemon, visible: bool) {
-        if !visible {
+        let call_active = self.wants_call();
+        if !(self.enabled && visible || call_active) {
             self.stop(daemon, true);
             return;
         }
-        if !self.enabled || self.error.is_some() {
+        if self.error.is_some() || self.restart_after.is_some_and(|time| Instant::now() < time) {
             return;
         }
+        self.restart_after = None;
         let Some(attempt) = self.attempt.as_mut() else {
             // Both fields are signed 32-bit values on the phone.
             let request = self.next_request;
@@ -305,6 +536,7 @@ impl Controller {
                 preparing: None,
                 receiver: None,
                 filter: None,
+                reverse: None,
             });
             return;
         };
@@ -366,7 +598,10 @@ impl Controller {
             .webrtc
             .property::<gst_webrtc::WebRTCPeerConnectionState>("connection-state");
         if let Some(error) = receiver.playback_error() {
-            self.fail(daemon, format!("audio playback failed: {error}"), true);
+            self.fail(daemon, format!("network audio failed: {error}"), true);
+        } else if self.mic_enabled && state == gst_webrtc::WebRTCPeerConnectionState::Disconnected {
+            self.call = None;
+            self.fail(daemon, "call audio disconnected".into(), true);
         } else if matches!(
             state,
             gst_webrtc::WebRTCPeerConnectionState::Failed
@@ -378,6 +613,8 @@ impl Controller {
         ) && Instant::now() >= attempt.deadline)
         {
             self.fail(daemon, "network audio connection failed".into(), true);
+        } else if let Err(error) = attempt.sync_mic(daemon, call_active) {
+            self.fail(daemon, error.to_string(), true);
         }
     }
 
@@ -388,6 +625,7 @@ impl Controller {
     }
 
     fn handle_frame(&mut self, daemon: &crate::Daemon, msg: &Value) -> Result<()> {
+        let call_active = self.wants_call();
         let Some(attempt) = self.attempt.as_mut() else {
             return Ok(());
         };
@@ -398,6 +636,7 @@ impl Controller {
                     return Ok(());
                 };
                 let (tx, rx) = mpsc::channel();
+                let mic_source = self.mic_enabled.then_some("pulsesrc");
                 std::thread::Builder::new()
                     .name("smartconnect-audio-setup".into())
                     .spawn(move || {
@@ -406,7 +645,7 @@ impl Controller {
                             .and_then(crate::ice::pc_address_from_status);
                         let filter = crate::ice::CandidateFilter::current(address);
                         let _ = tx.send(
-                            Receiver::new(&offer, "autoaudiosink")
+                            Receiver::new(&offer, "autoaudiosink", mic_source)
                                 .map(|(receiver, answer)| (receiver, answer, filter)),
                         );
                     })
@@ -430,7 +669,61 @@ impl Controller {
             {
                 self.fail(daemon, "the phone stopped network audio".into(), false);
             }
-            // The phone can also ask for an independent PC-to-phone session (cmd 1).
+            Some(1)
+                if body["protocol"] == 1
+                    && attempt
+                        .receiver
+                        .as_ref()
+                        .is_some_and(|r| r.microphone.is_some())
+                    && attempt.reverse.is_none() =>
+            {
+                let Some(request) = body["requestId"]
+                    .as_i64()
+                    .filter(|id| (0..=i32::MAX.into()).contains(id))
+                else {
+                    return Ok(());
+                };
+                let mut sid = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)?
+                    .as_micros() as i64;
+                if attempt.sid == Some(sid) {
+                    sid += 1;
+                }
+                attempt.reverse = Some(Reverse {
+                    sid,
+                    ready: false,
+                    requested: false,
+                });
+                daemon.send(
+                    SERVICE,
+                    message(
+                        2,
+                        json!({
+                            "error": 0, "requestId": request, "sessionId": sid, "protocol": 1,
+                            "freq": 48000, "format": 1, "channels": 2, "encoding": 16, "hb": 30,
+                        }),
+                    ),
+                );
+            }
+            Some(cmd @ (3 | 5 | 6 | 7)) => {
+                if let Some(reverse) = &mut attempt.reverse
+                    && body["sessionId"].as_i64() == Some(reverse.sid)
+                {
+                    match cmd {
+                        3 if !reverse.ready && body["error"] == 0 => {
+                            reverse.ready = true;
+                            daemon.send(SERVICE, mic_state(reverse.sid, false));
+                        }
+                        6 if reverse.ready => reverse.requested = call_active,
+                        5 | 7 => reverse.requested = false,
+                        _ => {}
+                    }
+                    attempt.sync_mic(daemon, call_active)?;
+                    if cmd == 5 {
+                        attempt.reverse = None;
+                    }
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -438,14 +731,23 @@ impl Controller {
 
     pub fn status(&self) -> Value {
         use gst_webrtc::WebRTCPeerConnectionState as State;
+        let mic_active = self
+            .attempt
+            .as_ref()
+            .and_then(|a| a.receiver.as_ref())
+            .and_then(|r| r.microphone.as_ref())
+            .is_some_and(|mic| mic.active);
         let (status, message) = match (self.enabled, &self.error, &self.attempt) {
-            (false, _, _) => ("disabled", "Network audio is off"),
-            (true, Some(error), _) => ("error", error.as_str()),
-            (true, None, None) => (
+            (false, _, _) if !self.mic_enabled => ("disabled", "Network audio is off"),
+            (_, None, None) if self.mic_enabled && !self.enabled => {
+                ("waiting-for-call", "Waiting for a phone call")
+            }
+            (_, Some(error), _) => ("error", error.as_str()),
+            (_, None, None) => (
                 "waiting-for-stream",
                 "Open a streamed phone window to start network audio",
             ),
-            (true, None, Some(attempt)) => match &attempt.receiver {
+            (_, None, Some(attempt)) => match &attempt.receiver {
                 None => ("connecting", "Waiting for the phone's audio offer"),
                 Some(receiver) => {
                     if receiver
@@ -458,23 +760,86 @@ impl Controller {
                     } else if receiver.webrtc.property::<State>("connection-state")
                         == State::Connected
                     {
-                        (
-                            "waiting-for-audio",
-                            "Play media in a streamed app and check the phone's audio output",
-                        )
+                        if self.wants_call() {
+                            (
+                                "waiting-for-audio",
+                                "Check the call's audio output on the phone",
+                            )
+                        } else {
+                            (
+                                "waiting-for-audio",
+                                "Play media in a streamed app and check the phone's audio output",
+                            )
+                        }
                     } else {
                         ("connecting", "Connecting to the phone's audio stream")
                     }
                 }
             },
         };
-        json!({"ok": true, "enabled": self.enabled, "status": status, "message": message})
+        json!({
+            "ok": true, "enabled": self.enabled, "status": status, "message": message,
+            "microphoneEnabled": self.mic_enabled, "microphoneActive": mic_active,
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_call_gate_tracks_the_call_and_ignores_unrelated_notifications() {
+        let mut call = None;
+        let event = |key, event, call_type, pkg| {
+            json!({
+                "key": key, "type": 6, "event": event,
+                "data": {"callType": call_type, "package_name": pkg}
+            })
+        };
+        let dialer = "com.google.android.dialer";
+        track_call(&mut call, &event("call", 0, 1, dialer));
+        assert_eq!(call, None);
+        track_call(&mut call, &event("call", 1, 2, dialer));
+        track_call(&mut call, &event("other", 0, 2, "org.example.recorder"));
+        assert_eq!(call.as_deref(), Some("call"));
+        track_call(&mut call, &event("other", 2, 0, dialer));
+        assert_eq!(call.as_deref(), Some("call"));
+        track_call(&mut call, &json!({"key":"call","event":2}));
+        assert_eq!(call, None);
+    }
+
+    #[test]
+    fn call_opt_in_starts_and_stops_audio_without_a_streaming_window() {
+        use std::io::{BufRead, BufReader};
+        use std::os::unix::net::UnixStream;
+        let (cmd, peer) = UnixStream::pair().unwrap();
+        peer.set_read_timeout(Some(Duration::from_millis(100)))
+            .unwrap();
+        let daemon = crate::Daemon {
+            cmd: Mutex::new(cmd),
+        };
+        let mut audio = Controller::new(false);
+        let call = json!({
+            "key": "active-call", "type": 6, "event": 1,
+            "data": {"callType": 2, "package_name": "com.google.android.dialer"}
+        });
+        audio.on_notification(&daemon, &call, false);
+        assert!(audio.attempt.is_none());
+        audio.enable_mic(true, &daemon);
+        audio.update(&daemon, false);
+        assert!(audio.attempt.is_some());
+        assert_eq!(audio.status()["microphoneActive"], false);
+        audio.on_notification(&daemon, &json!({"key":"active-call","event":2}), false);
+        assert!(audio.attempt.is_none());
+        let commands: Vec<Value> = BufReader::new(peer)
+            .lines()
+            .take(2)
+            .map(|line| serde_json::from_str(&line.unwrap()).unwrap())
+            .collect();
+        assert_eq!(commands[0]["data"]["cmd"], 1);
+        assert_eq!(commands[1]["data"]["cmd"], 5);
+    }
 
     #[test]
     fn audio_control_messages_match_the_phone_protocol() {
@@ -537,13 +902,46 @@ mod tests {
     #[test]
     #[ignore = "requires the GStreamer WebRTC and Opus plugins and local UDP sockets"]
     fn receiver_decodes_opus_over_a_real_webrtc_connection() {
+        run_webrtc_loopback(false);
+    }
+
+    #[test]
+    #[ignore = "requires the GStreamer WebRTC and Opus plugins and local UDP sockets"]
+    fn duplex_connection_sends_audio_and_closes_the_input_on_pause() {
+        run_webrtc_loopback(true);
+    }
+
+    fn run_webrtc_loopback(duplex: bool) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
         gst::init().unwrap();
         let sender = gst::parse::launch(concat!(
             "audiotestsrc is-live=true ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ",
             "! opusenc ! rtpopuspay pt=111 ! application/x-rtp,media=audio,encoding-name=OPUS,clock-rate=48000,encoding-params=(string)2,payload=111 ",
-            "! webrtcbin name=phone bundle-policy=max-bundle",
+            "! webrtcbin name=phone bundle-policy=max-bundle ",
+            "phone. ! queue ! rtpopusdepay ! opusdec ! audioconvert ! audio/x-raw,format=S16LE ! ",
+            "fakesink name=phone_sink async=false sync=false signal-handoffs=true",
         )).unwrap().downcast::<gst::Pipeline>().unwrap();
         let peer = sender.by_name("phone").unwrap();
+        let heard = Arc::new(AtomicUsize::new(0));
+        let count = heard.clone();
+        let tone = Arc::new(AtomicUsize::new(0));
+        let tone_buffers = tone.clone();
+        sender
+            .by_name("phone_sink")
+            .unwrap()
+            .connect("handoff", false, move |args| {
+                let buffer = args[1].get::<gst::Buffer>().ok()?;
+                let map = buffer.map_readable().ok()?;
+                if map
+                    .as_slice()
+                    .chunks_exact(2)
+                    .any(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs() > 1000)
+                {
+                    tone_buffers.fetch_add(1, Ordering::Relaxed);
+                }
+                count.fetch_add(1, Ordering::Relaxed);
+                None
+            });
         let (tx, candidates) = mpsc::channel();
         peer.connect("on-ice-candidate", false, move |args| {
             let _ = tx.send(args[2].get::<String>().ok()?);
@@ -556,9 +954,10 @@ mod tests {
                 .context("missing offer")?;
             let offer = reply.get::<gst_webrtc::WebRTCSessionDescription>("offer")?;
             request(&peer, "set-local-description", &offer)?;
-            let (rx, answer) = {
+            let (mut rx, answer) = {
                 let offer_sdp = offer.sdp().as_text()?;
-                Receiver::new(&offer_sdp, "fakesink sync=false async=false")
+                let source = duplex.then_some("audiotestsrc is-live=true");
+                Receiver::new(&offer_sdp, "fakesink sync=false async=false", source)
                     .with_context(|| format!("synthetic Opus offer:\n{offer_sdp}"))?
             };
             let answer = gst_sdp::SDPMessage::parse_buffer(answer.as_bytes())
@@ -579,7 +978,25 @@ mod tests {
                     peer.emit_by_name::<()>("add-ice-candidate", &[&index, &candidate]);
                 }
                 if rx.last_buffer.lock().unwrap().is_some() {
-                    return Ok(());
+                    if !duplex {
+                        return Ok(());
+                    }
+                    if heard.load(Ordering::Relaxed) > 0 {
+                        let mic = rx.microphone.as_mut().unwrap();
+                        assert_eq!(mic.source.current_state(), gst::State::Null);
+                        mic.set_active(true)?;
+                        assert_eq!(mic.source.current_state(), gst::State::Playing);
+                        while tone.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                        ensure!(
+                            tone.load(Ordering::Relaxed) > 0,
+                            "peer did not receive the test microphone's tone"
+                        );
+                        mic.set_active(false)?;
+                        assert_eq!(mic.source.current_state(), gst::State::Null);
+                        return Ok(());
+                    }
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
@@ -610,8 +1027,15 @@ mod tests {
             "a=fingerprint:sha-256 00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F\r\n",
             "a=rtpmap:111 opus/48000/2\r\n",
         );
-        let (_, answer) = Receiver::new(offer, "fakesink").unwrap();
+        let (_, answer) = Receiver::new(offer, "fakesink", None).unwrap();
         assert!(answer.lines().any(|line| line == "a=group:BUNDLE 0"));
         assert!(answer.lines().any(|line| line == "a=recvonly"));
+
+        let (duplex, answer) =
+            Receiver::new(offer, "fakesink", Some("audiotestsrc is-live=true")).unwrap();
+        assert!(answer.lines().any(|line| line == "a=group:BUNDLE 0"));
+        assert!(answer.lines().any(|line| line == "a=sendrecv"));
+        let mic = duplex.microphone.as_ref().unwrap();
+        assert_eq!(mic.source.current_state(), gst::State::Null);
     }
 }
