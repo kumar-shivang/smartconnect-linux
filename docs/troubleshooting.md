@@ -288,6 +288,14 @@ sink, remove this drop-in file, reload systemd and restart the service again.
 For GStreamer-level detail, run the viewer by hand with
 `GST_DEBUG='3,webrtc*:5' smartconnect-mirror`.
 
+### Live video with no network audio
+
+Run `smartconnect-mirror --network-audio status`. If it says `waiting-for-audio`, play media inside
+the streamed window and check the phone’s audio output. During testing, the phone kept its selected
+Bluetooth output until Bluetooth was disconnected. It then routed the streamed app’s audio to the
+PC. If status says `error`, consult the mirror host log for the negotiation or playback error and
+retry with `smartconnect-mirror --network-audio on`.
+
 ## Cross Control
 
 | Message or symptom | Fix |

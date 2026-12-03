@@ -30,6 +30,7 @@ mod ice;
 mod icons;
 mod winicon;
 mod keys;
+mod network_audio;
 mod resize;
 mod rotation;
 mod views;
@@ -1244,6 +1245,7 @@ struct Host {
     answer_views: bool,
     /// Run notification action buttons without a window (actions.rs).
     background: bool,
+    network_audio: network_audio::Controller,
     actions: actions::PendingActions,
     /// Ask the phone to resize app displays to their window (resize.rs; opt-in).
     resize: bool,
@@ -1346,8 +1348,15 @@ impl Host {
 
     fn close_session(&mut self, sid: i64, why: &str, tell_phone: bool) {
         if let Some(s) = self.sessions.remove(&sid) {
+            if !self.has_visible_stream() {
+                self.network_audio.stop(&self.d, true);
+            }
             s.close(why, tell_phone);
         }
+    }
+
+    fn has_visible_stream(&self) -> bool {
+        self.sessions.values().any(|s| !s.headless && s.display_id().is_some())
     }
 
     fn close_all(&mut self, why: &str, tell_phone: bool) {
@@ -1360,6 +1369,10 @@ impl Host {
         match svc {
             1 => return self.on_svc1(msg),
             17 => return self.on_svc17(msg),
+            network_audio::SERVICE => {
+                self.network_audio.on_frame(&self.d, msg);
+                return Ok(());
+            }
             actions::SERVICE_LOCAL_EVENTS => return self.on_local_event(msg),
             15 => {}
             _ => return Ok(()),
@@ -1641,6 +1654,18 @@ impl Host {
                 _ => json!({ "ok": false, "message": "no such session" }),
             },
             "apps" => json!({ "ok": true, "apps": self.apps }),
+            "network_audio" => {
+                match v["action"].as_str() {
+                    Some("on") => self.network_audio.enable(true, &self.d),
+                    Some("off") => self.network_audio.enable(false, &self.d),
+                    Some("status") => {}
+                    None if v["action"].is_null() => {}
+                    _ => return json!({"ok": false, "message": "network_audio needs on, off or status"}),
+                }
+                let visible = self.has_visible_stream();
+                self.network_audio.update(&self.d, visible);
+                self.network_audio.status()
+            }
             "mirror" => {
                 println!("asking the phone to start mirroring");
                 self.d.send(1, views::start(1));
@@ -1652,7 +1677,7 @@ impl Host {
                 json!({ "ok": true, "message": "requested" })
             }
             _ => {
-                json!({ "ok": false, "message": "commands: app {pkg,cmp?}, sessions, close {sessionId}, apps, mirror, desktop" })
+                json!({ "ok": false, "message": "commands: app {pkg,cmp?}, sessions, close {sessionId}, apps, mirror, desktop, network_audio {action?}" })
             }
         }
     }
@@ -1665,6 +1690,8 @@ impl Host {
         for (sid, why) in dead {
             self.close_session(sid, &why, true);
         }
+        let visible = self.has_visible_stream();
+        self.network_audio.update(&self.d, visible);
         let done: Vec<(i64, &str)> =
             self.sessions.values().filter_map(|s| s.headless_due(now).map(|w| (s.sid, w))).collect();
         for (sid, why) in done {
@@ -1782,7 +1809,7 @@ const BINDINGS: &str = "keys: everything is sent as real key presses (Ctrl+C/V/A
   Ctrl+Alt+R     → RECENTS (app switcher)
   Super combos are usually taken by the desktop compositor.";
 
-const USAGE: &str = "usage: smartconnect-mirror [--host [--resize] | --desktop | --app PKG [CMP] | --list-apps | --sessions | --close SESSIONID]
+const USAGE: &str = "usage: smartconnect-mirror [--host [--resize] | --desktop | --app PKG [CMP] | --list-apps | --sessions | --close SESSIONID | --network-audio [on|off|status]]
   (no args)        mirror the whole phone screen
   --desktop        Ready For desktop on a phone virtual display (experimental)
   --host           stay up: open a window for every stream the phone starts here (notification
@@ -1795,8 +1822,10 @@ const USAGE: &str = "usage: smartconnect-mirror [--host [--resize] | --desktop |
   --list-apps [--json]  print the phone's launchable apps (pkg, userId, name, cmp; --json: one JSON array)
   --sessions       print the host's open sessions (JSON)
   --close SID      close one host session
+  --network-audio [on|off|status]  control phone-to-PC network audio on the stream host
 environment:
   SMARTCONNECT_BACKGROUND_ACTIONS=0   notification action buttons open a window like Open does
+  SMARTCONNECT_NETWORK_AUDIO=1        enable network audio for streamed windows
   SMARTCONNECT_ICE_ADDRESSES=IP,...   local ICE addresses to offer (IPs, IPv4 CIDRs, or all)";
 
 /// Hardware H.264 decoding (VA-API) when available, else libav. Override: MIRROR_DECODER=…
@@ -1918,6 +1947,18 @@ fn main() -> Result<()> {
             println!("{}", host_call(&json!({ "cmd": "close", "sessionId": sid })).context("no host running")?);
             return Ok(());
         }
+        "--network-audio" => {
+            let action = args.get(1).map(String::as_str).unwrap_or("status");
+            if !matches!(action, "on" | "off" | "status") || args.len() > 2 {
+                bail!("usage: smartconnect-mirror --network-audio [on|off|status]");
+            }
+            let response = host_call(&json!({"cmd": "network_audio", "action": action})).context("no stream host running")?;
+            println!("{response}");
+            if response["ok"] != true {
+                bail!("stream host rejected the network audio command");
+            }
+            return Ok(());
+        }
         "--app" => {
             let pkg = args.get(1).context("--app needs a package name")?;
             let mut req = json!({ "cmd": "app", "pkg": pkg });
@@ -1960,7 +2001,7 @@ fn main() -> Result<()> {
     let main_loop = glib::MainLoop::new(None, false);
 
     let (tx, rx) = mpsc::channel::<Ev>();
-    watch(&[1, 15, 17, actions::SERVICE_LOCAL_EVENTS], tx.clone())?;
+    watch(&[1, 15, 17, network_audio::SERVICE, actions::SERVICE_LOCAL_EVENTS], tx.clone())?;
     let d = Daemon::connect()?;
     let is_host = mode == "--host";
     if is_host {
@@ -1981,6 +2022,7 @@ fn main() -> Result<()> {
         own_apps: matches!(mode, "--host" | "--app"),
         answer_views: is_host,
         background,
+        network_audio: network_audio::Controller::new(is_host && env(network_audio::ENV_ENABLE).as_deref() == Some("1")),
         actions: actions::PendingActions::default(),
         resize,
         last_resize_poll: Instant::now(),
@@ -2013,6 +2055,8 @@ fn main() -> Result<()> {
             while let Ok(ev) = rx.try_recv() {
                 match ev {
                     Ev::DaemonGone => {
+                        let d = h.d.clone();
+                        h.network_audio.stop(&d, false);
                         h.close_all("daemon went away", false);
                         h.main_loop.quit();
                         return glib::ControlFlow::Break;
@@ -2150,6 +2194,7 @@ mod tests {
             own_apps: true,
             answer_views,
             background: true,
+            network_audio: network_audio::Controller::new(false),
             actions: actions::PendingActions::default(),
             resize: false,
             last_resize_poll: Instant::now(),
@@ -2180,6 +2225,29 @@ mod tests {
             line.clear();
         }
         out
+    }
+
+    #[test]
+    fn a_phone_closed_window_still_stops_network_audio() {
+        gst::init().unwrap();
+        let (mut host, daemon) = test_host(true);
+        let session = Session::new(
+            SessionInfo {
+                sid: 42, pkg: "mobile".into(), user_id: json!(0), cmp: Value::Null,
+                shortcut_id: Value::Null, title: "Virtual Phone".into(), headless: false,
+            },
+            ice::CandidateFilter::Any,
+            host.d.clone(),
+        ).unwrap();
+        session.st.lock().unwrap().display_id = Some(5);
+        host.sessions.insert(42, session);
+        host.on_ctl(&json!({"cmd": "network_audio", "action": "on"}));
+        host.on_frame(15, &json!({"cmd": 8, "data": {"sessionId": 42, "state": 0}})).unwrap();
+        let commands = sent(&daemon);
+        assert_eq!(
+            commands.iter().map(|(svc, msg)| (*svc, msg["cmd"].as_i64().unwrap())).collect::<Vec<_>>(),
+            [(21, 1), (21, 5)],
+        );
     }
 
     fn click(kind: &str, pkg: &str) -> Value {

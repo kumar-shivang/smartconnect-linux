@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Added
 
+- **Phone audio over the network:** enable receive-only Opus playback for streamed phone windows with
+  `smartconnect-mirror --network-audio on`. The stream host reports its audio state and stops the
+  audio session when the last streamed window closes.
+
 - **Phone audio on this PC:** the phone's media plays through this PC's speakers over Bluetooth. A **Phone audio** switch on the GTK app's Phone tab (and one to turn it on whenever the phone connects) and `smartconnectd audio status|on|off|auto on|off`; the control socket gets `audio_status`, `audio_connect`, `audio_disconnect` and `audio_auto`. The PC starts the Bluetooth connection to the paired phone, so nothing has to be done on the phone. Phone to PC only.
 - The GTK app's Phone tab shows a **Phone camera** notice with a **Set up…** button while the phone camera is not a real `/dev/video` device, so Chrome, Zoom and Teams can't list it; the button runs the setup below and the notice goes away when it is done.
 - `smartconnect-webcam --setup` makes the phone camera a real `/dev/video10` device (v4l2loopback) that every app sees, Chrome included: it checks what is there without privileges, asks for permission with the desktop's admin prompt (`pkexec`, or `sudo` in a terminal), loads the module and keeps it loaded at boot with files of its own. `--dry-run` shows the script; it never unloads a module others use. The PipeWire fallback message now points to it.

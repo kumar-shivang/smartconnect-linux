@@ -798,6 +798,25 @@ PipeWire camera node named "Phone Camera (Smart Connect)".
   Without it, the camera is only offered as a PipeWire camera, which only PipeWire-aware apps see.
   All options are in the [reference](#smartconnect-webcam).
 
+## Phone audio over the network
+
+With a Virtual Phone, Mobile Desktop, or streamed app window open, enable audio playback on the PC:
+
+```sh
+smartconnect-mirror --network-audio on
+smartconnect-mirror --network-audio status
+smartconnect-mirror --network-audio off
+```
+
+Play media inside the streamed window. The phone determines where to send audio. If status stays at
+`waiting-for-audio`, check the phone's media output. A selected Bluetooth or wired audio device can
+prevent the phone from switching to the network route. If the PC route is missing, try disconnecting
+that audio device and play the clip again. The last streamed window closing stops the audio session.
+
+The setting defaults to off. The command changes it for the current stream host. Set
+`SMARTCONNECT_NETWORK_AUDIO=1` in the daemon's environment to enable it whenever the host starts.
+The PC uses its default GStreamer audio output.
+
 ## Phone audio on this PC
 
 Status: 🟡 the Bluetooth route is verified on a phone; the Smart Connect switch and command are

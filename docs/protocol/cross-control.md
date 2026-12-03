@@ -175,9 +175,9 @@ of its own.
 ## Drag and drop (service 24)
 
 Not implemented here; described for completeness (OBSERVED in the phone app). The phone's drag and
-drop handler uses service 24 (Windows-side analysis labels service 21 as drag and drop; prefer 24
-and re-check on a device). It is active while service 15, 26 or 1 is connected, needs a phone-side
-feature flag, and uses `ver: "1.0"`.
+drop handler uses service 24. A live phone uses service 21 for [network audio](mirroring.md#service-21-network-audio).
+Drag and drop is active while service 15, 26 or 1 is connected, needs a phone-side feature flag,
+and uses `ver: "1.0"`.
 
 | cmd | Direction | Meaning | Fields |
 |---|---|---|---|
@@ -209,4 +209,4 @@ File drags in either direction use the file-transfer service, which is out of sc
 - Whether a pointer lock is always granted on a layer-shell surface by every compositor.
 - Whether GNOME's InputCapture keeps the cursor hidden while captured, and how its own release
   shortcut (if any) interacts with the edge return.
-- Service 21 versus 24 for drag and drop.
+- Device verification of the service 24 drag and drop path.

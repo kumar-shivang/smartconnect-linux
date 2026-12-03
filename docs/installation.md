@@ -78,6 +78,7 @@ What each feature needs on the desktop side:
 | Notifications | A notification daemon on the session bus (`org.freedesktop.Notifications`): Noctalia, mako, dunst, swaync, … |
 | Quick-reply window | Quickshell's `qs` on `PATH`. |
 | Mirroring and app streaming | GStreamer 1.22 or newer with `webrtcbin`, the libnice GStreamer plugin and an H.264 decoder (`vah264dec` or `avdec_h264`). Keyboard input in the video windows needs XWayland (`DISPLAY` set; on niri that is `xwayland-satellite`). |
+| Phone audio over the network | The mirroring dependencies plus `rtpopusdepay`, `opusdec`, `audioconvert`, `audioresample`, and a working GStreamer audio output such as PipeWire or PulseAudio. See [Network audio](usage.md#phone-audio-over-the-network). |
 | Cross Control | Either compositor support for `wlr-layer-shell`, with `pointer-constraints` and `relative-pointer` (strongly recommended) and `keyboard-shortcuts-inhibit` (lets your shortcuts reach the phone), tested on niri; or, on GNOME 45 or newer, xdg-desktop-portal with InputCapture (not yet tested on a device). |
 | PC lock tile | systemd-logind (`loginctl`) and a screen locker that reacts to logind's Lock signal (GNOME needs GDM as the display manager for its lock screen), or Noctalia, or a locker passed with `--lock-command`. |
 | Hotspot tile | NetworkManager (`nmcli`). |
@@ -141,8 +142,9 @@ The GStreamer elements the code uses, and the Arch package that provides each on
 | `pipewiresrc`, `pipewiresink` | display (capture), webcam (PipeWire camera fallback) | `gst-plugin-pipewire` |
 | `v4l2sink` | webcam | `gst-plugins-good` |
 | `pulsesrc`, `rtpopuspay` | display (`--audio`) | `gst-plugins-good` |
-| `opusenc` | display (`--audio`) | `gst-plugins-base` |
-| `audioconvert`, `audioresample`, `volume` | display (`--audio`) | `gst-plugins-base-libs` (pulled in by `gst-plugins-base`) |
+| `autoaudiosink`, `rtpopusdepay` | mirror (`--network-audio`) | `gst-plugins-good` |
+| `opusenc`, `opusdec` | display (`--audio`), mirror (`--network-audio`) | `gst-plugins-base` |
+| `audioconvert`, `audioresample`, `volume` | display (`--audio`), mirror (`--network-audio`) | `gst-plugins-base-libs` (pulled in by `gst-plugins-base`) |
 
 Check what is missing:
 

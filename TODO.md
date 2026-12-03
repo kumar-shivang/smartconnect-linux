@@ -60,11 +60,9 @@ and [docs/](docs/) for details.
   - **Bluetooth A2DP sink** — the everyday "phone media plays on the PC speakers," over classic BT
     A2DP (no WS). On Linux this is nearly free: BlueZ A2DP-sink profile + PipeWire `module-bluez5`;
     the phone routes to it via its "Desktop" audio output. **Phone→PC is done** (`smartconnectd audio`, the Phone tab switch; the PC starts the connection, the phone is not asked): see `docs/usage.md#phone-audio-on-this-pc`. Left here: volume sync and audio-out selection.
-  - **R4 Audio Stream = service 21** — bidirectional PC↔phone audio independent of a display session
-    (Opus over WebRTC, or SRTP-over-superlink; `protocol:int` selects). Beans fully recovered
-    (`R4AudioData.PeerStart/SetParameters/WebRTC/StateChange/StartSuccessful`), but the numeric cmd
-    values are obfuscated — **needs one live capture (or Ghidra) to get the cmd numbers** before
-    building. This is the general two-way passthrough.
+  - **R4 Audio Stream (service 21).** The stream host has an opt-in receive-only WebRTC Opus
+    path for phone → PC. The separate PC → phone audio stream and the SRTP transport remain open.
+    See [the protocol notes](docs/protocol/mirroring.md#service-21-network-audio).
   - **Desktop/RDP audio (svc 6/7)** — noted, not reverse-engineered.
   - **Volume (both ways)** rides Android `MediaRouter` (not the audio beans): phone→PC →
     `IAudioEndpointVolume` (WASAPI) / on Linux a PipeWire sink volume; PC→phone → `AudioManager`
@@ -72,8 +70,6 @@ and [docs/](docs/) for details.
     volume *level* (min/max/step) is still unknown (needs a capture).
   - **Audio-out selection**: the phone's `AudioOutputRouteControl` (speaker / earpiece / BT headset /
     **Desktop = the PC via A2DP**); route-type enum unknown.
-  - Build order: (1) A2DP sink (phone→PC media, free-ish); (2) capture svc-21 cmd numbers, then
-    bidirectional WebRTC/SRTP audio; (3) MediaRoute-style variable volume both ways + CLI/GUI.
 
 ## Connectivity
 

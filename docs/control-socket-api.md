@@ -568,7 +568,8 @@ app's *Apps* page and Mirror button use it).
 | `{"cmd":"sessions"}` | `{"ok":true,"sessions":[{"displayId":67,"headless":false,"pkg":"com.example.calculator","sessionId":123,"title":"Calculator — Phone"}]}` | Lists open streams. `pkg` is `"mirror"` for the whole-screen mirror, and `"desktop"` or `"mobile"` for the Mobile desktop and virtual-phone views. `displayId` is `null` until the phone reports it. `headless` is `true` for the windowless sessions that run notification action buttons; they last a few seconds, and a UI listing windows should skip them. |
 | `{"cmd":"close","sessionId":123}` | `{"ok":true}` or `{"message":"no such session","ok":false}` | Closes that window and tells the phone to end the stream. |
 | `{"cmd":"apps"}` | `{"apps":[{"cmp":"…","iconName":"…","name":"…","pkg":"…","userId":0,"work":false}],"ok":true}` | The host's cached app list (`work` marks work-profile apps; `iconName` is the icon's file name in `~/.cache/smartconnect-linux/app-icons/`). Run `smartconnect-mirror --list-apps` to refresh it from the phone. |
-| anything else | `{"message":"commands: app {pkg,cmp?}, sessions, close {sessionId}, apps, mirror, desktop","ok":false}` | |
+| `{"cmd":"network_audio","action":"on"}` | `{"ok":true,"enabled":true,"status":"connecting","message":"Waiting for the phone's audio offer"}` | Enables network audio for visible streams. `off` stops it. `status` or an omitted action reads its state. Status values are `disabled`, `waiting-for-stream`, `connecting`, `waiting-for-audio`, `playing`, and `error`. |
+| anything else | `{"message":"commands: app {pkg,cmp?}, sessions, close {sessionId}, apps, mirror, desktop, network_audio {action?}","ok":false}` | |
 | invalid JSON | `{"message":"<parse error>","ok":false}` | |
 
 The host starts streams one at a time. It waits up to 20 s for the phone to answer each start, so

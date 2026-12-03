@@ -16,8 +16,10 @@ depends=('avahi' 'dbus' 'glib2' 'glibc' 'gst-plugins-bad' 'gst-plugins-bad-libs'
          'gst-plugins-base-libs' 'gst-plugins-good' 'gstreamer' 'gtk4' 'hicolor-icon-theme'
          'libadwaita' 'libgcc' 'libnice' 'pango')
 makedepends=('cargo' 'pkgconf')
+checkdepends=('gst-plugins-base')
 optdepends=('gst-plugin-va: hardware H.264 decoding and encoding (video needs this or gst-libav)'
             'gst-libav: software H.264 decoding'
+            'gst-plugins-base: Opus decoding for phone audio over the network'
             'gst-plugins-ugly: software H.264 encoding for the phone as a display'
             'gst-plugin-pipewire: screen capture for the phone as a display, webcam fallback'
             'wl-clipboard: clipboard sync'

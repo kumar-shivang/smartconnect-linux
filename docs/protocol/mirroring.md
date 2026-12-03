@@ -211,6 +211,26 @@ session of the PC.
 | Capture | The phone mirrors its main display into a virtual display through its privileged desktop service, not through the screen-capture API, so there is no capture consent dialog. | OBSERVED (code) |
 | Windows tunnel | When the Windows app's own peer-to-peer tunnel is up, the phone routes the WebRTC packets through it. Without the tunnel (as with this project) the phone uses plain host candidates on the LAN, which works. | OBSERVED (capture, and on a device) |
 
+## Service 21: network audio
+
+Service 21 opens a separate WebRTC connection. The audio session ID is independent of the video
+session ID. The phone can share one audio connection across several streams.
+
+| Command | Direction | Payload and behavior | Evidence |
+|---|---|---|---|
+| 1 | PC → phone | `{requestId, instanceId, protocol: 1, freq: 48000, channels: 2, encoding: 16, port: 0}`. Requests WebRTC audio. | OBSERVED on a device |
+| 2 | phone → PC | `{requestId, sessionId, error, protocol, protocolData}`. For WebRTC, `protocolData` is a JSON string with `{type: "offer", sdp}`. | OBSERVED on a device |
+| 3 | PC → phone | `{sessionId, error: 0, protocol: 1, protocolData}` with a JSON string `{type: "answer", sdp}`. Preserve the SDP BUNDLE group and answer receive-only. | OBSERVED on a device |
+| 4 | phone → PC | `{sessionId, state}`. State 0 stops the session. | OBSERVED on a device |
+| 5 | PC → phone | `{requestId, sessionId}`. Stops the session or cancels a pending request. | OBSERVED on a device |
+| 8 | both | `{sessionId, type: "candidate", data}`. The nested JSON string carries `{id, label, candidate}`. | OBSERVED on a device |
+
+The service payload wraps the command as `{ver: "1", cmd, data}`. The phone rejected an answer
+that dropped BUNDLE. It also sent an independent cmd 1 for the reverse audio direction, which the
+receive-only helper leaves unanswered. A connected WebRTC session can remain silent until Android
+selects the PC as the audio output. With media playing inside Virtual Phone and Bluetooth off, the
+phone selected the network route and delivered Opus over Wi-Fi. **OBSERVED on a device.**
+
 ## Service 16: input
 
 Payload: `{"cmd": N, "data": {…}, "messageId": <long>, "instanceId": <long>}` (OBSERVED).
