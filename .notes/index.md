@@ -14,6 +14,7 @@ published. The public protocol reference is [`docs/protocol/`](../docs/protocol/
 - [rtc-shared-crate.md](rtc-shared-crate.md) — `rtc/` (smartconnect-rtc): the SDP filter, receive transceiver (congestion extension, NACK), depayloader options, latency variable and loss counters shared by the mirror and the webcam helper; a webrtcbin negotiation test.
 - [webcam-negotiation.md](webcam-negotiation.md) — webcam helper: transport-wide-cc extension, RTX/NACK and keyframe requests in the WebRTC answer (pre-made transceiver), loss/NACK counters on the stats line, `SMARTCONNECT_WEBCAM_LATENCY`.
 - [phone-tab-notification-count.md](phone-tab-notification-count.md) — the Phone tab's shortcut counts the notifications the Notifications tab lists, not the phone's connect-time SMS count.
+- [phone-audio-focus.md](phone-audio-focus.md) — pause phone media on Bluetooth or Wi-Fi/USB when a desktop playback stream starts.
 - [network-audio.md](network-audio.md) — opt-in phone-to-PC Opus playback for streamed windows over Smart Connect service 21.
 - [phone-audio.md](phone-audio.md) — the phone's media on the PC's speakers over Bluetooth A2DP: BlueZ `connect_profile` on the phone's audio source, phone found by name, `audio_*` control commands, Phone-tab switches.
 - [mirror-window-icons.md](mirror-window-icons.md) — dock icon and name for stream windows: the streamed app's own icon (phone invite / icon cache), drawn icons for mirror/desktop/virtual phone, `_NET_WM_ICON` + `WM_CLASS` set through the title-search path so it works for every sink.

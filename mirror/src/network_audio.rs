@@ -923,6 +923,7 @@ impl Controller {
         json!({
             "ok": true, "enabled": self.enabled, "status": status, "message": message,
             "microphoneEnabled": self.mic_enabled, "microphoneActive": mic_active,
+            "callActive": self.call.is_some(),
         })
     }
 }

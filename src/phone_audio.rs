@@ -255,6 +255,45 @@ async fn find_phone(daemon: &Daemon, settings: &mut Settings) -> Result<(Candida
     Ok((chosen, device))
 }
 
+fn active_bluetooth_input(input: &Value) -> Option<&str> {
+    let props = &input["properties"];
+    if props["device.api"] != "bluez5" || props["api.bluez5.profile"] != "a2dp-source"
+        || !crate::audio_focus::audible_input(input)
+    {
+        return None;
+    }
+    props["api.bluez5.address"].as_str()
+}
+
+/// Pause media over AVRCP only when the paired phone is playing through A2DP.
+pub(crate) async fn pause_bluetooth(daemon: &Daemon, inputs: &[Value]) -> anyhow::Result<bool> {
+    let addresses: Vec<_> = inputs.iter().filter_map(active_bluetooth_input).collect();
+    if addresses.is_empty() {
+        return Ok(false);
+    }
+    let Ok((candidate, device)) = find_phone(daemon, &mut Settings::load()).await else {
+        return Ok(false);
+    };
+    if !candidate.connected || !addresses.iter().any(|address| address.eq_ignore_ascii_case(&candidate.address)) {
+        return Ok(false);
+    }
+
+    let bus = zbus::Connection::system().await?;
+    let path = device_path(device.adapter_name(), &candidate.address);
+    let control = zbus::Proxy::new(&bus, "org.bluez", path.as_str(), "org.bluez.MediaControl1").await?;
+    if let Ok(path) = control.get_property::<zbus::zvariant::OwnedObjectPath>("Player").await {
+        let player = zbus::Proxy::new(&bus, "org.bluez", path, "org.bluez.MediaPlayer1").await?;
+        if player.get_property::<String>("Status").await.is_ok_and(|status| matches!(status.as_str(), "paused" | "stopped" | "error")) {
+            return Ok(false);
+        }
+        player.call::<_, _, ()>("Pause", &()).await?;
+    } else {
+        // Some phones expose AVRCP passthrough without an addressed MediaPlayer1 object.
+        control.call::<_, _, ()>("Pause", &()).await?;
+    }
+    Ok(true)
+}
+
 async fn report(daemon: &Daemon) -> Value {
     let mut settings = Settings::load();
     match find_phone(daemon, &mut settings).await {

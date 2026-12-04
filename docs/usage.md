@@ -832,6 +832,18 @@ Closing the last streamed window stops media playback. A call can continue witho
 streamed window. Disconnecting the phone stops network playback and closes the PC microphone.
 An explicit Disconnect also releases Bluetooth playback opened by Smart Connect.
 
+### Pause phone media when PC playback starts
+
+When phone media is playing through Smart Connect, starting or resuming a desktop
+playback stream sends a pause to the phone. This works with Bluetooth A2DP and
+Wi-Fi/USB media. Phone calls, muted desktop streams and system notification sounds
+are skipped. Resume media on the phone whenever you want.
+
+The feature is on by default and needs `pactl` and a PulseAudio or PipeWire-Pulse
+server. Apps that leave a silent output stream active may resume audio without
+a new mixer event. Set `SMARTCONNECT_PAUSE_PHONE_ON_PC_AUDIO=0` in the daemon's
+environment and restart the daemon to turn off automatic pause.
+
 ### Take a phone call on Linux
 
 Turn on **Phone calls** in the same section, or enable it for the current stream host from the CLI:

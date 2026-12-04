@@ -202,6 +202,7 @@ async fn main() -> Result<()> {
         state_dir.join("sessions"),
         ble_address,
     ));
+    tokio::spawn(smartconnect::audio_focus::run(daemon.clone()));
     daemon.set_ble_wake(!args.no_ble_wake);
     // Clipboard images to the phone are served over fex on this same port and certificate.
     daemon.clipboard.set_fex_endpoint(args.port, daemon.identity.fp_hex());

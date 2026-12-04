@@ -264,6 +264,11 @@ project sends Android BACK (4), HOME (3), APP_SWITCH (187; ignored on the mobile
 next, previous, stop, mute) with `0x1000`. The GTK **Phone volume** buttons use
 `0x10000` (`FLAG_MEDIA_CONTROL`) with `displayId: 0` and Android keys 24 or 25.
 The phone handles those events on the main display without a streamed window (OBSERVED in code).
+For automatic network-media pause, the daemon sends a press and release with
+`displayId: 0`, `flags: 0x10000` and Android `KEYCODE_MEDIA_PAUSE` (127), using
+the same envelope as the volume buttons (OBSERVED in code). Bluetooth uses the
+paired device's BlueZ AVRCP pause command.
+
 Release every held key and button before leaving a session.
 
 ## Pitfalls

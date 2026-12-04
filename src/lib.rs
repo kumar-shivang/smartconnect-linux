@@ -2,6 +2,7 @@
 //! Windows PC. Protocol notes: `evidence-2026-10-20/protocol-findings.md`.
 
 pub mod app_icons;
+pub mod audio_focus;
 pub mod ble;
 pub mod ble_connect;
 pub mod cable_link;

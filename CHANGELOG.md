@@ -10,6 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Added
 
+- Automatically pause incoming Bluetooth or Wi-Fi/USB phone media when desktop playback starts.
+
 - **Phone audio over the network:** enable receive-only Opus playback for streamed phone windows with
   `smartconnect-mirror --network-audio on`. The stream host reports its audio state and stops the
   audio session when the last streamed window closes.
