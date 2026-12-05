@@ -39,11 +39,11 @@ use anyhow::{Context, Result, anyhow};
 use fuser::{
     BsdFileFlags, Config, Errno, FileAttr, FileHandle, FileType, Filesystem, FopenFlags, Generation, INodeNo,
     KernelConfig, LockOwner, MountOption, OpenFlags, RenameFlags, ReplyAttr, ReplyCreate, ReplyData, ReplyDirectory,
-    ReplyDirectoryPlus, ReplyEmpty, ReplyEntry, ReplyOpen, ReplyWrite, Request, Session, SessionUnmounter, TimeOrNow,
+    ReplyDirectoryPlus, ReplyEmpty, ReplyEntry, ReplyOpen, ReplyStatfs, ReplyWrite, Request, Session, SessionUnmounter, TimeOrNow,
     WriteFlags,
 };
 use nfs3_types::nfs3::{
-    CREATE3args, MKDIR3args, REMOVE3args, RENAME3args, RMDIR3args, SETATTR3args, WRITE3args, createhow3, sattr3,
+    CREATE3args, FSSTAT3args, MKDIR3args, REMOVE3args, RENAME3args, RMDIR3args, SETATTR3args, WRITE3args, createhow3, sattr3,
     stable_how,
     GETATTR3args, LOOKUP3args, Nfs3Option, Nfs3Result, READ3args, READDIRPLUS3args, cookieverf3,
     diropargs3, fattr3, filename3, ftype3, nfs_fh3, nfsstat3, nfstime3,
@@ -684,6 +684,33 @@ impl Filesystem for PhoneFs {
         }
     }
 
+    /// Free space. Without this the kernel reports a 0-byte filesystem, and file managers (GNOME
+    /// Files, Dolphin) refuse to start a copy or move into it ("not enough free space").
+    fn statfs(&self, _req: &Request, ino: INodeNo, reply: ReplyStatfs) {
+        const BSIZE: u64 = 4096;
+        let core = &self.core;
+        let stat = core
+            .with_fh(ino.0, |fsroot| core.rpc(PROBE_TIMEOUT, async move |c: &mut NfsConn| c.fsstat(&FSSTAT3args { fsroot }).await))
+            .ok()
+            .and_then(|r| match r {
+                Nfs3Result::Ok(ok) => Some(ok),
+                Nfs3Result::Err(_) => None,
+            });
+        match stat {
+            Some(s) => {
+                let blocks = |bytes: u64| bytes.div_ceil(BSIZE);
+                let files = |n: u64| n.min(u32::MAX as u64);
+                reply.statfs(blocks(s.tbytes), blocks(s.fbytes), blocks(s.abytes), files(s.tfiles), files(s.ffiles), BSIZE as u32, 255, BSIZE as u32);
+            }
+            // The phone does not answer FSSTAT (or the link is down): report plenty of room, so the
+            // file manager starts the copy and any real shortage surfaces as ENOSPC from a write.
+            None => {
+                let blocks = (1u64 << 40) / BSIZE; // 1 TiB
+                reply.statfs(blocks, blocks, blocks, 1 << 24, 1 << 24, BSIZE as u32, 255, BSIZE as u32);
+            }
+        }
+    }
+
     fn getattr(&self, _req: &Request, ino: INodeNo, _fh: Option<FileHandle>, reply: ReplyAttr) {
         let core = &self.core;
         let res = core.with_fh(ino.0, |object| core.rpc(OP_TIMEOUT, async move |c: &mut NfsConn| c.getattr(&GETATTR3args { object }).await));
@@ -1225,6 +1252,14 @@ mod tests {
             }
         };
         wait_for("the mount", &|| std::fs::read(mp.join("hello.txt")).is_ok_and(|b| b == b"hello"));
+        // File managers refuse to start a copy into a filesystem that reports no free space.
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let path = std::ffi::CString::new(mp.as_os_str().as_bytes()).unwrap();
+            let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+            assert_eq!(unsafe { libc::statfs(path.as_ptr(), &mut st) }, 0);
+            assert!(st.f_blocks > 0 && st.f_bavail > 0, "statfs reported no free space");
+        }
         // Manual checks of front-end probes against a live mount: SC_E2E_PAUSE_SECS=10 holds it here.
         if let Some(secs) = std::env::var("SC_E2E_PAUSE_SECS").ok().and_then(|s| s.parse().ok()) {
             eprintln!("e2e mount live at {} for {secs} s; server port {port}, ids in {}", mp.display(), base.display());
