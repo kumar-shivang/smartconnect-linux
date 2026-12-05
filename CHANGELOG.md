@@ -38,6 +38,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Fixed
 
+- Phone-file mounts try a graceful unmount on Ctrl+C, SIGTERM or SIGHUP, then force the helper to exit if teardown stalls for five seconds. A second shutdown signal skips the wait.
 - The webcam helper's first WebRTC answer now carries the transport-wide congestion-control extension and keeps the phone's RTX type with NACK (before, the phone got no bandwidth feedback and lost packets were never resent), and it asks the phone for a keyframe after loss it cannot repair, as the mirror stream already does. Its 5-second log line now also shows packets lost, retransmission requests and keyframe requests; `SMARTCONNECT_WEBCAM_LATENCY=<ms>` sets the jitterbuffer's wait. Not yet measured on a phone.
 - The GTK app's Phone tab shortcut showed "66 unread messages" from the phone's SMS count, which the phone sends once when it connects and never updates, while its link opened the (empty) Notifications tab. It now shows the number of notifications waiting on this PC, the same number as the Notifications tab's badge, and updates as they arrive or are dismissed.
 - Stream windows name their launcher in `_KDE_NET_WM_DESKTOP_FILE` and `_GTK_APPLICATION_ID` as well (Plasma's task manager and GNOME read them before the window class); not yet tried on KDE. If a window manager lists its windows but never this one, the viewer falls back to searching the window tree after 8 s instead of never finding the window.

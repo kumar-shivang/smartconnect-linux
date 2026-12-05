@@ -917,7 +917,9 @@ fusermount3 -u ~/Phone
 ```
 
 `smartconnect-files mount` runs in the foreground until the mount is released. Ctrl+C, SIGTERM and
-SIGHUP unmount cleanly (lazily if a shell is still inside the folder). It uses the phone's own
+SIGHUP request a clean unmount. If teardown stalls, the helper exits after five seconds; a second
+shutdown signal skips the wait. Let active copies finish before unmounting because forced shutdown
+can interrupt transfers. It uses the phone's own
 **File Station** protocol: it performs the `cmd=1001` handshake through the daemon, then speaks
 **NFSv3 over fingerprint-pinned mutual TLS** to the phone — no root, no adb. `smartconnect-files list`
 does the handshake and prints the export root without mounting. The mount is **writable**: creating,

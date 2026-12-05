@@ -1,5 +1,7 @@
 # Notes index
 
+- [fuse-shutdown-deadline.md](fuse-shutdown-deadline.md) — bounded signal-triggered teardown for a stuck phone-file mount.
+
 - [windows-9.0.4-review.md](windows-9.0.4-review.md) — REA inspection of the installed Windows app, Linux comparison, Wine startup evidence, protocol boundaries and documentation drift.
 
 References to `evidence-2026-10-20/` in these notes (and in some code comments) point to the
