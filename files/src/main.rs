@@ -84,8 +84,8 @@ fn main() -> Result<()> {
             })
         }
         Some("mount") => {
-            // First, before any thread exists: SIGINT/SIGTERM/SIGHUP unmount cleanly.
-            fuse::install_signal_handler();
+            // First, before any thread exists: SIGINT/SIGTERM/SIGHUP request bounded teardown.
+            fuse::install_signal_handler().context("installing mount shutdown handler")?;
             let dir = flag(&args, "--state-dir").map(PathBuf::from).unwrap_or_else(Identity::default_dir);
             let id = Identity::load_or_create(&dir).context("loading the TLS identity")?;
             let mountpoint = PathBuf::from(req(&args, "--mountpoint")?);

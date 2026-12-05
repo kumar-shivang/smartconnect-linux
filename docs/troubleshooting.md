@@ -341,6 +341,14 @@ keys"; usually under *System → Keyboard → Physical keyboard* or *Accessibili
   connected again; nothing to do. After 10 minutes without the phone the helper unmounts.
 - **Unmount says "Device or resource busy"**: a shell or file manager is still inside the folder.
   `fusermount3 -uz ~/Phone` detaches it lazily (the helper and the apps fall back to that on their own).
+- **The file manager freezes after stopping a mount during a copy**: the helper may still be
+  holding the FUSE connection. When possible, finish or cancel the copy and run
+  `fusermount3 -u ~/Phone` before stopping the helper. The current helper exits if signal-triggered
+  teardown stalls for five seconds (send another shutdown signal to skip the wait). If an older
+  helper is stuck, identify the PID of the exact `smartconnect-files mount` process for that folder,
+  then use `kill -KILL <pid>` as a last resort. Lazy unmount by itself only detaches the path and may
+  not free existing requests if the helper is still alive. After the helper exits, detach a stale
+  mount with `fusermount3 -uz ~/Phone` if needed. Check and retry any interrupted copy.
 - The helper's output: `$XDG_RUNTIME_DIR/smartconnect-files.log` when the GTK app started it; run
   `RUST_LOG=smartconnect_files=debug smartconnect-files mount --mountpoint ~/Phone` for more.
 

@@ -22,8 +22,8 @@
 //! - Inodes are keyed by (parent, name) and remember which connection generation their NFS handle
 //!   came from; after a reconnect (or an `NFS3ERR_STALE`) a handle is re-resolved by `LOOKUP` from
 //!   its parent, so inode numbers the kernel holds stay valid.
-//! - SIGINT/SIGTERM/SIGHUP unmount cleanly (see [`install_signal_handler`]); a stale FUSE mount left
-//!   at the mountpoint by a crashed run is lazily unmounted before mounting ([`prepare_mountpoint`]).
+//! - SIGINT/SIGTERM/SIGHUP request a clean unmount with a bounded grace period. A stale FUSE mount
+//!   left by a crashed or forced exit is lazily detached before mounting ([`prepare_mountpoint`]).
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -58,6 +58,8 @@ use crate::nfs::{MountTarget, NfsConn, connect};
 const TTL: Duration = Duration::from_secs(30);
 /// Fail an NFS call (and drop the connection) rather than hang if the phone stops answering.
 const OP_TIMEOUT: Duration = Duration::from_secs(20);
+/// Allow graceful unmount, but never wait for the full NFS RPC timeout during shutdown.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 /// The keep-alive probe's timeout (it should notice a dead link well before a user does).
 const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 /// How often an idle, connected mount checks the link.
@@ -102,14 +104,6 @@ pub fn is_stale(dir: &Path) -> bool {
     statfs(dir).is_err_and(|e| is_stale_error(&e))
 }
 
-/// `fusermount3 -u DIR`, and `-uz` (lazy) if that fails (busy, or already stale).
-fn fusermount_unmount(dir: &Path) {
-    let ok = Command::new("fusermount3").arg("-u").arg(dir).output().is_ok_and(|o| o.status.success());
-    if !ok {
-        let _ = Command::new("fusermount3").arg("-uz").arg(dir).output();
-    }
-}
-
 /// Clears a stale FUSE mount a crashed run left at `dir` (lazy unmount), then creates `dir`.
 pub fn prepare_mountpoint(dir: &Path) -> Result<()> {
     if is_stale(dir) {
@@ -123,49 +117,100 @@ pub fn prepare_mountpoint(dir: &Path) -> Result<()> {
 
 /// The live mount, so a signal or the supervisor can unmount it.
 static ACTIVE: Mutex<Option<(PathBuf, SessionUnmounter)>> = Mutex::new(None);
-/// Set when we unmounted on a signal (a clean exit).
+/// Set before signal-triggered teardown begins, so a graceful exit reports success.
 static SIGNALLED: AtomicBool = AtomicBool::new(false);
 
 /// Unmounts the active mount, if any (the session loop then returns). Returns whether one was active.
 fn unmount_active() -> bool {
     let Some((dir, mut unmounter)) = ACTIVE.lock().unwrap().take() else { return false };
-    if unmounter.unmount().is_err() || is_stale(&dir) {
-        fusermount_unmount(&dir);
+    // fuser 0.18 already uses lazy detach for the unprivileged Linux fallback. Do not probe the
+    // active mount with statfs or run another path-based unmount once fuser's attempt succeeds.
+    if let Err(err) = unmounter.unmount() {
+        tracing::warn!("FUSE unmount failed ({err}); trying lazy detach");
+        let _ = Command::new("fusermount3").args(["-uz", "--"]).arg(&dir).output();
     }
-    // A busy mountpoint (a shell `cd`'d into it) refuses a plain unmount: detach it lazily.
-    let _ = Command::new("fusermount3").arg("-uz").arg(&dir).output();
     true
 }
 
-/// Blocks SIGINT/SIGTERM/SIGHUP in this thread (and so in every thread started after it) and waits
-/// for them on a dedicated thread: with a mount active it unmounts (the session loop returns and the
-/// program exits cleanly); before the mount is up it just exits. Call before any other thread starts.
-pub fn install_signal_handler() {
-    // SAFETY: plain sigset manipulation and pthread_sigmask on the calling thread.
-    let set = unsafe {
+fn shutdown_signals() -> libc::sigset_t {
+    // SAFETY: initialise the signal set before passing it to sigaddset, with valid signal numbers.
+    unsafe {
         let mut set: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut set);
         for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
             libc::sigaddset(&mut set, sig);
         }
-        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
         set
-    };
-    std::thread::Builder::new()
-        .name("signals".into())
-        .spawn(move || loop {
-            let mut sig: libc::c_int = 0;
-            // SAFETY: `set` is a valid, initialised sigset blocked in this thread.
-            if unsafe { libc::sigwait(&set, &mut sig) } != 0 {
-                continue;
+    }
+}
+
+fn block_shutdown_signals(set: &libc::sigset_t) -> io::Result<()> {
+    // SAFETY: set is initialised; a null output pointer means we do not need the old mask.
+    match unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, set, std::ptr::null_mut()) } {
+        0 => Ok(()),
+        errno => Err(io::Error::from_raw_os_error(errno)),
+    }
+}
+
+fn force_exit(sig: libc::c_int) -> ! {
+    // SAFETY: this intentionally ends the CLI process and releases its /dev/fuse handles.
+    // Avoid exit handlers, logging and userspace locks on the emergency path.
+    unsafe { libc::_exit(128 + sig) }
+}
+
+fn install_shutdown_handler(
+    grace: Duration,
+    unmount: impl FnOnce() -> bool + Send + 'static,
+) -> io::Result<()> {
+    let set = shutdown_signals();
+    block_shutdown_signals(&set)?;
+    std::thread::Builder::new().name("signals".into()).spawn(move || {
+        let mut sig = 0;
+        // SAFETY: the valid signal set was blocked before this thread was created.
+        let error = unsafe { libc::sigwait(&set, &mut sig) };
+        if error != 0 {
+            tracing::error!("waiting for mount shutdown signals: {}", io::Error::from_raw_os_error(error));
+            force_exit(libc::SIGTERM);
+        }
+        let deadline = Instant::now() + grace;
+        SIGNALLED.store(true, Ordering::SeqCst);
+        // This worker may block in fuser, a mount helper, or logging. The signal thread never
+        // joins it: if the foreground mount exits normally, the process exits on its own.
+        if std::thread::Builder::new().name("unmount".into()).spawn(move || {
+            tracing::info!("signal {sig}: unmounting (forcing exit if still shutting down after {} s)", grace.as_secs());
+            if !unmount() {
+                force_exit(sig);
             }
-            tracing::info!("signal {sig}: unmounting");
-            SIGNALLED.store(true, Ordering::SeqCst);
-            if !unmount_active() {
-                std::process::exit(128 + sig);
+        }).is_err() {
+            force_exit(sig);
+        }
+
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                force_exit(sig);
             }
-        })
-        .expect("spawning the signal thread");
+            let timeout = libc::timespec {
+                tv_sec: remaining.as_secs() as libc::time_t,
+                tv_nsec: remaining.subsec_nanos().into(),
+            };
+            // SAFETY: the set and timeout are initialised; we only need the returned signal number.
+            let next = unsafe { libc::sigtimedwait(&set, std::ptr::null_mut(), &timeout) };
+            if next > 0 {
+                force_exit(next);
+            }
+            if io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+                force_exit(sig);
+            }
+        }
+    })?;
+    Ok(())
+}
+
+/// Blocks SIGINT/SIGTERM/SIGHUP before other threads start, so the CLI can handle them even while
+/// mounting or tearing down. A second shutdown signal skips the remaining grace period.
+pub fn install_signal_handler() -> io::Result<()> {
+    install_shutdown_handler(SHUTDOWN_GRACE, unmount_active)
 }
 
 // ── Inodes ──────────────────────────────────────────────────────────────────
@@ -1048,6 +1093,83 @@ mod tests {
         assert!(matches!(ino.current(dcim, 2), Some(Handle::Relookup { .. })));
         assert!(matches!(ino.current(1, 2), Some(Handle::Valid(_))));
         assert_eq!(ino.current(999, 2), None);
+    }
+
+    #[test]
+    fn mount_shutdown_signals_have_a_deadline() {
+        use std::io::Read;
+        use std::os::unix::process::CommandExt;
+        use std::process::Stdio;
+
+        let set = shutdown_signals();
+        for (mode, expected) in [
+            ("clean", 0),
+            ("stuck", 128 + libc::SIGTERM),
+            ("second-signal", 128 + libc::SIGHUP),
+            ("not-mounted", 128 + libc::SIGTERM),
+        ] {
+            let mut cmd = Command::new(std::env::current_exe().unwrap());
+            cmd.args(["--exact", "fuse::tests::shutdown_signal_child", "--ignored", "--nocapture"])
+                .env("SMARTCONNECT_TEST_SHUTDOWN_MODE", mode)
+                .stderr(Stdio::piped());
+            // SAFETY: after fork this callback only calls pthread_sigmask and constructs its
+            // result. The mask survives exec, including for the threads started by libtest.
+            unsafe { cmd.pre_exec(move || block_shutdown_signals(&set)) };
+            let started = Instant::now();
+            let mut child = cmd.spawn().unwrap();
+            let deadline = started + Duration::from_secs(8);
+            let status = loop {
+                if let Some(status) = child.try_wait().unwrap() {
+                    break status;
+                }
+                if Instant::now() >= deadline {
+                    child.kill().unwrap();
+                    child.wait().unwrap();
+                    panic!("shutdown child never exited: {mode}");
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            let mut stderr = String::new();
+            child.stderr.take().unwrap().read_to_string(&mut stderr).unwrap();
+            assert_eq!(status.code(), Some(expected), "shutdown child: {mode}: {stderr}");
+            assert!(stderr.contains("entered unmount"), "shutdown worker did not start: {mode}");
+            if mode == "stuck" {
+                assert!(started.elapsed() >= Duration::from_millis(150), "grace period was skipped");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "subprocess fixture; run by mount_shutdown_signals_have_a_deadline"]
+    fn shutdown_signal_child() {
+        let Ok(mode) = std::env::var("SMARTCONNECT_TEST_SHUTDOWN_MODE") else { return };
+        let grace = if mode == "stuck" { Duration::from_millis(150) } else { Duration::from_secs(30) };
+        let (done, completion) = std::sync::mpsc::channel();
+        install_shutdown_handler(grace, move || {
+            eprintln!("entered unmount");
+            match mode.as_str() {
+                "clean" => {
+                    assert!(SIGNALLED.load(Ordering::SeqCst));
+                    done.send(()).unwrap();
+                    true
+                }
+                "not-mounted" => false,
+                mode => {
+                    if mode == "second-signal" {
+                        // SAFETY: send a process-wide signal only to this test subprocess.
+                        assert_eq!(unsafe { libc::kill(libc::getpid(), libc::SIGHUP) }, 0);
+                    }
+                    // Keep the channel open while simulating an unmount that never returns.
+                    let _keep_channel_open = done;
+                    loop {
+                        std::thread::park();
+                    }
+                }
+            }
+        }).unwrap();
+        // SAFETY: send a process-wide signal only to this test subprocess.
+        assert_eq!(unsafe { libc::kill(libc::getpid(), libc::SIGTERM) }, 0);
+        completion.recv().unwrap();
     }
 
     /// End to end through the kernel: mount our own NFS-over-TLS server (the PC→phone half of this
