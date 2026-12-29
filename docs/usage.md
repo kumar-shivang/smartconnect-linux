@@ -188,6 +188,9 @@ running, starting, phone disconnected, phone connected — and its tooltip spell
 shows or hides the window; right-click opens a menu with **Show/Hide Window**, **Connect**,
 **Disconnect** and **Quit**.
 
+The panel gives the icon its colour. Deepin's panel doesn't, so there the app draws the icon itself:
+white when the desktop is in dark mode, black in light mode.
+
 - **Closing the window hides it to the tray** instead of quitting. The daemon and any streams keep
   running; reopen from the tray (or by launching the app again).
 - **Opening the app starts the daemon** if it isn't already running. It prefers the

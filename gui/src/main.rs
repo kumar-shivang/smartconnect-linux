@@ -18,6 +18,7 @@ mod prefs;
 mod setup;
 mod share;
 mod tray;
+mod tray_icon;
 mod phoneaudio;
 mod playback;
 mod webcam;

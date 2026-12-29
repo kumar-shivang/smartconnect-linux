@@ -38,6 +38,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Fixed
 
+- The GTK app's tray icon was dark on Deepin's dark panel. It is now white in dark mode and black in light mode, and follows a change of mode.
 - Phone-file mounts try a graceful unmount on Ctrl+C, SIGTERM or SIGHUP, then force the helper to exit if teardown stalls for five seconds. A second shutdown signal skips the wait.
 - The webcam helper's first WebRTC answer now carries the transport-wide congestion-control extension and keeps the phone's RTX type with NACK (before, the phone got no bandwidth feedback and lost packets were never resent), and it asks the phone for a keyframe after loss it cannot repair, as the mirror stream already does. Its 5-second log line now also shows packets lost, retransmission requests and keyframe requests; `SMARTCONNECT_WEBCAM_LATENCY=<ms>` sets the jitterbuffer's wait. Not yet measured on a phone.
 - The GTK app's Phone tab shortcut showed "66 unread messages" from the phone's SMS count, which the phone sends once when it connects and never updates, while its link opened the (empty) Notifications tab. It now shows the number of notifications waiting on this PC, the same number as the Notifications tab's badge, and updates as they arrive or are dismissed.

@@ -34,6 +34,12 @@ New modules:
   what we started — our child (SIGTERM, short wait, then SIGKILL) or the systemd unit
   (`systemctl --user stop`).
 
+- `gui/src/tray_icon.rs` — the icon as pixels, for Deepin only (`XDG_CURRENT_DESKTOP` lists `DDE` or
+  `Deepin`). `render(name, dark)` draws the theme's symbolic icon with GTK in white or black at
+  16–64 px and returns the ARGB32 data StatusNotifierItem wants. The item then publishes `IconPixmap`
+  and an empty `IconName`. `Tray::set` redraws only when the icon name or the mode changed;
+  `StyleManager::connect_dark_notify` triggers it when the desktop switches mode.
+
 Wiring in `gui/src/window.rs`:
 
 - `Ui::start()` (called once after `Ui::new`) runs `Daemon::ensure_running()`, spawns the tray,
@@ -86,6 +92,13 @@ flowchart TD
 - **Strip `--background` before GApplication sees it.** A bare `adw::Application` rejects unknown
   options; stripping the flag and forwarding the rest avoids adding a full GOption command-line
   handler for one boolean. The single-instance behaviour is kept (a second launch raises the window).
+- **Pixels on Deepin, names elsewhere.** Panels normally tint a `-symbolic` icon to match themselves.
+  Deepin's tray (`dde-tray-loader`, `SniTrayProtocolHandler::icon()`) paints `QIcon::fromTheme(name)`
+  as it is, and the `bloom` theme's `phone-symbolic` is 70 % black, so it vanished on a dark panel. The
+  tray uses the pixmap only when the name is empty, hence the empty name. Its text colour follows the
+  same light/dark setting the app reads. Other hosts keep the name: they tint it for their own panel,
+  whose colour the app can't know. The tray ignores overlay icons, so Deepin shows no "connected"
+  badge (it didn't before either); the menu and the window still tell the state.
 - **Hide, don't quit, on window close.** A phone companion is a background tool; the tray is its home
   and the window is incidental. Making Quit the only exit (and the thing that stops the daemon)
   matches that.

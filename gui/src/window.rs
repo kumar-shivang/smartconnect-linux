@@ -908,9 +908,15 @@ impl Ui {
         let (daemon, started) = Daemon::ensure_running();
         *self.daemon_ctl.borrow_mut() = daemon;
 
-        if let Some((tray, commands)) = tray::Tray::spawn() {
+        if let Some((tray, commands)) = tray::Tray::spawn(adw::StyleManager::default().is_dark()) {
             *self.tray.borrow_mut() = Some(tray);
             self.listen_tray(commands);
+            let weak = Rc::downgrade(self);
+            adw::StyleManager::default().connect_dark_notify(move |_| {
+                if let Some(ui) = weak.upgrade() {
+                    ui.refresh_tray();
+                }
+            });
         }
         self.listen(daemon::subscribe());
         if started {
@@ -1089,7 +1095,7 @@ impl Ui {
         let state = self.tray_state();
         let visible = self.window.is_visible();
         if let Some(tray) = self.tray.borrow().as_ref() {
-            tray.set(state, visible);
+            tray.set(state, visible, adw::StyleManager::default().is_dark());
         }
     }
 
