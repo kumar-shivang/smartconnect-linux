@@ -20,6 +20,7 @@ published. The public protocol reference is [`docs/protocol/`](../docs/protocol/
 - [network-audio.md](network-audio.md) — opt-in phone-to-PC Opus playback for streamed windows over Smart Connect service 21.
 - [phone-audio.md](phone-audio.md) — the phone's media on the PC's speakers over Bluetooth A2DP: BlueZ `connect_profile` on the phone's audio source, phone found by name, `audio_*` control commands, Phone-tab switches.
 - [mirror-window-icons.md](mirror-window-icons.md) — dock icon and name for stream windows: the streamed app's own icon (phone invite / icon cache), drawn icons for mirror/desktop/virtual phone, `_NET_WM_ICON` + `WM_CLASS` set through the title-search path so it works for every sink.
+- [mirror-window-cursor.md](mirror-window-cursor.md) — the "X" pointer over stream windows on Deepin: the sinks set no cursor, so the viewer sets the theme's arrow on each X11 window.
 - [mirror-modifier-repeat.md](mirror-modifier-repeat.md) — held Ctrl/Alt re-sent as fresh presses on auto-repeat made the phone show its shortcuts popup repeatedly; `track_modifier` drops the repeats.
 - [mirror-wifi-smoothness.md](mirror-wifi-smoothness.md) — Wi-Fi stutter fix: negotiate transport-wide-cc extmap, RTX/NACK, keyframe requests; MIRROR_STATS diagnostics and the measurements behind it.
 - [screen-mirroring.md](screen-mirroring.md) — phone screen mirroring: daemon relay (watch/send), Rust webrtcbin viewer, svc 16 input, and the silent-failure pitfalls found on device.

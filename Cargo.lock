@@ -3839,6 +3839,7 @@ dependencies = [
  "gethostname",
  "rustix 1.1.5",
  "x11rb-protocol",
+ "xcursor",
 ]
 
 [[package]]

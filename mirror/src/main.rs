@@ -941,12 +941,14 @@ struct X11 {
     /// `_GTK_APPLICATION_ID`: the same for GNOME Shell, which tries it before the window's class.
     gtk_app_id: u32,
     utf8: u32,
+    /// The desktop theme's arrow, for the video windows.
+    arrow: Option<u32>,
 }
 
 impl X11 {
     fn connect() -> Option<Self> {
         use x11rb::protocol::xproto::ConnectionExt as _;
-        let (conn, _) = x11rb::connect(None).ok()?;
+        let (conn, screen) = x11rb::connect(None).ok()?;
         let atom = |n: &str| conn.intern_atom(false, n.as_bytes()).ok()?.reply().ok().map(|r| r.atom);
         Some(X11 {
             net_wm_name: atom("_NET_WM_NAME")?,
@@ -955,7 +957,26 @@ impl X11 {
             kde_desktop_file: atom("_KDE_NET_WM_DESKTOP_FILE")?,
             gtk_app_id: atom("_GTK_APPLICATION_ID")?,
             utf8: atom("UTF8_STRING")?,
+            arrow: Self::load_arrow(&conn, screen),
             conn,
+        })
+    }
+
+    /// The arrow of the cursor theme and size the desktop publishes for X11 programs
+    /// (`Xcursor.theme`, `Xcursor.size`), or the X server's own arrow without a theme.
+    fn load_arrow(conn: &x11rb::rust_connection::RustConnection, screen: usize) -> Option<u32> {
+        let db = x11rb::resource_manager::new_from_default(conn).ok()?;
+        let theme = x11rb::cursor::Handle::new(conn, screen, &db).ok()?.reply().ok()?;
+        theme.load_cursor(conn, "left_ptr").ok().filter(|cursor| *cursor != x11rb::NONE)
+    }
+
+    /// Gives the window the arrow cursor. The sinks set none, so the window shows the root window's,
+    /// which is the X server's "X" on a desktop that doesn't replace it (Deepin's Treeland).
+    fn set_arrow(&self, win: u32) -> bool {
+        use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _};
+        self.arrow.is_some_and(|arrow| {
+            self.conn.change_window_attributes(win, &ChangeWindowAttributesAux::new().cursor(arrow))
+                .is_ok_and(|request| request.check().is_ok())
         })
     }
 
@@ -1161,13 +1182,17 @@ impl Session {
         Some(win)
     }
 
-    fn watch_window_close(&self, x: &X11) {
+    /// Once per window, as soon as it is known: gives it a cursor and asks to hear when it closes.
+    fn adopt_window(&self, x: &X11) {
         let window = self.xwin.lock().unwrap().as_ref().map(|(id, _)| *id)
             .or_else(|| *self.found_win.lock().unwrap());
         if let Some(window) = window {
             let mut watched = self.watched_win.lock().unwrap();
             if *watched != Some(window) && x.watch_window_close(window) {
                 *watched = Some(window);
+                if !x.set_arrow(window) {
+                    eprintln!("[{}] window {window:#x}: could not set the mouse cursor", self.sid);
+                }
             }
         }
     }
@@ -1795,7 +1820,7 @@ impl Host {
             for s in self.sessions.values() {
                 s.sync_x11_title(x);
                 s.sync_x11_icon(x);
-                s.watch_window_close(x);
+                s.adopt_window(x);
                 s.sync_window_shape(x);
                 s.sync_key_focus(x);
             }
@@ -2261,6 +2286,19 @@ mod tests {
     }
 
     #[test]
+    fn a_window_gets_the_arrow_cursor() {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, WindowClass};
+        let Some(x) = X11::connect() else { return }; // no X display here
+        let root = x.conn.setup().roots[0].root;
+        let win = x.conn.generate_id().unwrap();
+        x.conn.create_window(0, win, root, 0, 0, 1, 1, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new()).unwrap();
+        assert!(x.set_arrow(win), "the theme's arrow, or the X server's own, always loads");
+        x.conn.destroy_window(win).unwrap().check().unwrap();
+        assert!(!x.set_arrow(win), "a window that is gone is reported");
+    }
+
+    #[test]
     fn a_window_is_found_by_its_title_as_the_client_not_the_managers_frame() {
         use x11rb::connection::Connection as _;
         use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, PropMode, WindowClass};
@@ -2381,7 +2419,7 @@ mod tests {
         ).unwrap();
         stream.st.lock().unwrap().display_id = Some(5);
         *stream.found_win.lock().unwrap() = Some(window);
-        stream.watch_window_close(&x);
+        stream.adopt_window(&x);
         host.x11 = Some(x);
         host.sessions.insert(42, stream);
         host.on_ctl(&json!({"cmd": "network_audio", "action": "on"}));
