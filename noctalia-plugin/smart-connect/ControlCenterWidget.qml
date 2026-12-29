@@ -10,6 +10,6 @@ NIconButtonHot {
   icon: SmartConnect.stateIcon()
   tooltipText: SmartConnect.connected
     ? SmartConnect.phoneName + (SmartConnect.battery >= 0 ? " · " + SmartConnect.battery + "%" : "")
-    : "Smart Connect: disconnected"
+    : SmartConnect.tr("Smart Connect: disconnected")
   onClicked: pluginApi?.togglePanel(screen, this)
 }

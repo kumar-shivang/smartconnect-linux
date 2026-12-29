@@ -75,10 +75,10 @@ impl ksni::Tray for Item {
 
     fn tool_tip(&self) -> ksni::ToolTip {
         let description = match self.state {
-            State::DaemonDown => "Daemon not running",
-            State::Starting => "Starting…",
-            State::Disconnected => "Phone disconnected",
-            State::Connected => "Phone connected",
+            State::DaemonDown => tr!("Daemon not running"),
+            State::Starting => tr!("Starting…"),
+            State::Disconnected => tr!("Phone disconnected"),
+            State::Connected => tr!("Phone connected"),
         };
         ksni::ToolTip {
             icon_name: self.icon_name(),
@@ -97,21 +97,21 @@ impl ksni::Tray for Item {
         use ksni::menu::{MenuItem, StandardItem};
         vec![
             StandardItem {
-                label: if self.window_visible { "Hide Window".into() } else { "Show Window".into() },
+                label: if self.window_visible { tr!("Hide Window").into() } else { tr!("Show Window").into() },
                 activate: Box::new(|this: &mut Self| this.send(Command::ToggleWindow)),
                 ..Default::default()
             }
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Connect".into(),
+                label: tr!("Connect").into(),
                 enabled: matches!(self.state, State::Disconnected),
                 activate: Box::new(|this: &mut Self| this.send(Command::Connect)),
                 ..Default::default()
             }
             .into(),
             StandardItem {
-                label: "Disconnect".into(),
+                label: tr!("Disconnect").into(),
                 enabled: matches!(self.state, State::Connected),
                 activate: Box::new(|this: &mut Self| this.send(Command::Disconnect)),
                 ..Default::default()
@@ -119,7 +119,7 @@ impl ksni::Tray for Item {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Quit".into(),
+                label: tr!("Quit").into(),
                 icon_name: "application-exit-symbolic".into(),
                 activate: Box::new(|this: &mut Self| this.send(Command::Quit)),
                 ..Default::default()

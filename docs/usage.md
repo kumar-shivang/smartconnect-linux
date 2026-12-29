@@ -8,6 +8,7 @@ Status keys used on this page, the same as in the [README](../README.md#feature-
 - [Pairing](#pairing)
 - [Connecting and disconnecting](#connecting-and-disconnecting)
 - [Tray icon and background running](#tray-icon-and-background-running)
+- [Language](#language)
 - Features: [phone status](#phone-status) · [clipboard](#clipboard) · [notifications](#notifications) ·
   [SMS](#sms) · [screen mirroring](#screen-mirroring) · [app streaming](#app-streaming) ·
   [Screen share and Mobile desktop](#screen-share-and-mobile-desktop-tiles) ·
@@ -203,6 +204,22 @@ shows or hides the window; right-click opens a menu with **Show/Hide Window**, *
 
 If the desktop has no system-tray host, the app still runs with just its window (and the tray is
 simply absent).
+
+## Language
+
+Status: 🟡 (the GTK app was checked in Brazilian Portuguese against a stand-in daemon; the Noctalia
+plugin's translation has not been tried in Noctalia).
+
+Smart Connect follows the system language. It is available in **English** and **Brazilian Portuguese**
+(also used for other Portuguese locales); any other language shows English. Translated are the GTK app
+and tray menu, desktop notifications, the reply window, the titles of phone windows, the launcher and
+file-manager entries, and the Noctalia plugin (which follows Noctalia's own language setting).
+Command-line output, `--help`, logs and the [control socket](control-socket-api.md) are English.
+
+To use another language than the system's, set `LANGUAGE` (for example `LANGUAGE=en
+smartconnect-gui`). For the daemon's notifications set it for the service: `systemctl --user edit
+smartconnectd`, then `[Service]` and `Environment=LANGUAGE=en`. To translate Smart Connect into your
+language, see [Development](development.md#translations).
 
 ## Phone status
 
@@ -1069,7 +1086,8 @@ once:
 
 - **GTK app:** drop files anywhere on the window, or *Files → Send and receive → Choose files…*.
   *Received files → Open* opens the folder the phone's files arrive in.
-- **GNOME Files:** select files, right-click → *Scripts → Send to phone*.
+- **GNOME Files:** select files, right-click → *Scripts → Send to phone* (*Enviar para o celular* when
+  installed under a Portuguese locale).
 - **Dolphin:** right-click → *Send to phone*.
 - **Any file manager:** *Open With → Send to phone* (installed as a hidden application).
 - **Terminal:** `smartconnectd send FILE…` (`--notify` also reports the outcome as a desktop
@@ -1358,6 +1376,7 @@ Read by `smartconnectd`. The helpers it starts inherit its environment, so their
 
 | Variable | Effect |
 |---|---|
+| `LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE` | [Language](#language) of notifications, windows and the GTK app, by the usual gettext rules. |
 | `RUST_LOG` | Log filter (default `info`). `debug` shows more detail. |
 | `WAYLAND_DISPLAY` | Needed for Linux-to-phone clipboard sync and for starting helpers. |
 | `DISPLAY` | Also lets helpers start. |

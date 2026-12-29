@@ -127,6 +127,7 @@ install_app() {
 			[Desktop Entry]
 			Type=Application
 			Name=Smart Connect Daemon
+			Name[pt_BR]=Serviço do Smart Connect
 			Exec=$opt_dir/bin/smartconnectd
 			Terminal=false
 			NoDisplay=true

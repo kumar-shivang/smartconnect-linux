@@ -48,11 +48,11 @@ pub struct MessagesPage {
 impl MessagesPage {
     pub fn build() -> (Rc<Self>, gtk::Widget) {
         let refresh = gtk::Button::builder()
-            .label("Refresh")
+            .label(tr!("Refresh"))
             .icon_name("view-refresh-symbolic")
             .build();
         let status = gtk::Label::builder()
-            .label("Connect phone, then refresh Messages.")
+            .label(tr!("Connect phone, then refresh Messages."))
             .xalign(0.0)
             .wrap(true)
             .css_classes(["dim-label"])
@@ -64,7 +64,7 @@ impl MessagesPage {
         let header = gtk::Box::builder().spacing(12).build();
         header.append(
             &gtk::Label::builder()
-                .label("Messages")
+                .label(tr!("Messages"))
                 .xalign(0.0)
                 .hexpand(true)
                 .css_classes(["title-2"])
@@ -97,7 +97,7 @@ impl MessagesPage {
 
     pub fn refresh(self: &Rc<Self>) {
         self.refresh.set_sensitive(false);
-        self.status.set_label("Syncing messages from phone…");
+        self.status.set_label(tr!("Syncing messages from phone…"));
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(|| daemon::command(r#"{"cmd":"sms_threads"}"#)).await;
@@ -109,12 +109,12 @@ impl MessagesPage {
                         Ok(data) => page.show_threads(data),
                         Err(_) => page
                             .status
-                            .set_label("Phone returned an invalid Messages response."),
+                            .set_label(tr!("Phone returned an invalid Messages response.")),
                     }
                 }
                 Ok(Ok(reply)) => page.status.set_label(&reply.message),
                 Ok(Err(e)) => page.status.set_label(&e),
-                Err(_) => page.status.set_label("Messages request worker failed."),
+                Err(_) => page.status.set_label(tr!("Messages request worker failed.")),
             }
         });
     }
@@ -125,14 +125,14 @@ impl MessagesPage {
         }
         if !data.enabled {
             self.status.set_label(
-                "Enable Messages permission in Smart Connect on phone, then press Refresh.",
+                tr!("Enable Messages permission in Smart Connect on phone, then press Refresh."),
             );
         } else if data.threads.is_empty() {
             self.status
-                .set_label("No recent SMS conversations on phone.");
+                .set_label(tr!("No recent SMS conversations on phone."));
         } else {
             self.status
-                .set_label("Messages stay on phone. This view keeps no local history.");
+                .set_label(tr!("Messages stay on phone. This view keeps no local history."));
         }
         for thread in data.threads {
             let title = thread
@@ -140,13 +140,12 @@ impl MessagesPage {
                 .clone()
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| thread.address.clone());
+            let count = trn!("1 message", "{n} messages", thread.count);
             let detail = if thread.unread > 0 {
-                format!(
-                    "{} · {} unread · {} messages",
-                    thread.last_body, thread.unread, thread.count
-                )
+                let unread = trn!("1 unread", "{n} unread", thread.unread);
+                format!("{} · {unread} · {count}", thread.last_body)
             } else {
-                format!("{} · {} messages", thread.last_body, thread.count)
+                format!("{} · {count}", thread.last_body)
             };
             let row = adw::ActionRow::builder()
                 .title(title)
@@ -193,11 +192,11 @@ impl MessagesPage {
             .child(&messages)
             .build();
         let entry = gtk::Entry::builder()
-            .placeholder_text("Write SMS")
+            .placeholder_text(tr!("Write SMS"))
             .hexpand(true)
             .build();
         let send = gtk::Button::builder()
-            .label("Send")
+            .label(tr!("Send"))
             .css_classes(["suggested-action"])
             .build();
         let compose = gtk::Box::builder()

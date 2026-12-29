@@ -366,7 +366,7 @@ async fn switch(daemon: &Daemon, request: AudioRequest) -> Value {
         Err(e) => {
             warn!(on, "phone audio: {e}");
             v["ok"] = json!(false);
-            v["message"] = json!(format!("Could not {} the phone's audio: {e}", if on { "connect" } else { "disconnect" }));
+            v["message"] = json!(if on { format!("Could not connect the phone's audio: {e}") } else { format!("Could not disconnect the phone's audio: {e}") });
         }
     }
     v

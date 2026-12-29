@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use smartconnect_i18n::{tr, tr_msg};
 use tokio::process::Command;
 use tokio::sync::broadcast::error::RecvError;
 use tracing::{info, warn};
@@ -207,7 +208,7 @@ pub async fn run(daemon: std::sync::Arc<Daemon>, lock_command: Option<String>) {
             let why = no_lock_reason().await;
             warn!("pc-lock: nothing locked the screen: {why}");
             if let Some(n) = daemon.notifier.get() {
-                n.notify_local("Couldn't lock this PC", &why).await;
+                n.notify_local(tr!("Couldn't lock this PC"), &tr_msg(&why)).await;
             }
             // Resets the phone's tile instead of leaving it waiting.
             let _ = daemon.to_phone.send((SERVICE_PC_LOCK, state_msg(false)));

@@ -1,0 +1,2666 @@
+# Brazilian Portuguese translation of smartconnect-linux.
+# How to edit it: docs/development.md#translations
+msgid ""
+msgstr ""
+"Project-Id-Version: smartconnect-linux\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: display/src/session.rs
+msgid "Phone keyboard button"
+msgstr "Botão de teclado do celular"
+
+#: display/src/session.rs
+msgid "Phone screen sharing failed"
+msgstr "Falha no compartilhamento de tela com o celular"
+
+#: display/src/session.rs
+msgid "Phone screen: no PC audio"
+msgstr "Tela no celular: sem áudio do PC"
+
+#: display/src/session.rs
+msgid "Sending video only: {e}"
+msgstr "Enviando só o vídeo: {e}"
+
+#: gui/src/apps.rs mirror/src/main.rs
+msgid " — Phone"
+msgstr " — Celular"
+
+#: gui/src/apps.rs
+msgid "All apps"
+msgstr "Todos os apps"
+
+#: gui/src/apps.rs
+msgid "Asking the phone for its apps…"
+msgstr "Pedindo ao celular a lista de apps…"
+
+#: gui/src/apps.rs
+msgid "Close this window"
+msgstr "Fechar esta janela"
+
+#: gui/src/apps.rs
+msgid "Connect the phone, then load its apps to open them in their own windows."
+msgstr "Conecte o celular e carregue os apps dele para abri-los em janelas próprias."
+
+#: gui/src/apps.rs
+msgid "Connect your phone to open playback settings"
+msgstr "Conecte o celular para abrir as configurações de reprodução"
+
+#: gui/src/apps.rs
+msgid "Connect your phone to use Wi-Fi or USB audio"
+msgstr "Conecte o celular para usar o áudio por Wi-Fi ou USB"
+
+#: gui/src/apps.rs
+msgid "Continue an app you were using on the phone in its own window here."
+msgstr "Continue aqui, em uma janela própria, um app que você estava usando no celular."
+
+#: gui/src/apps.rs
+msgid "Could not change the audio setting"
+msgstr "Não foi possível alterar a configuração de áudio"
+
+#: gui/src/apps.rs
+msgid "Could not open {name}: {e}"
+msgstr "Não foi possível abrir {name}: {e}"
+
+#: gui/src/apps.rs gui/src/webcam.rs
+msgid "Could not run {bin}: {e}"
+msgstr "Não foi possível executar {bin}: {e}"
+
+#: gui/src/apps.rs gui/src/display.rs gui/src/files.rs gui/src/mirror.rs gui/src/share.rs src/share_hub.rs
+msgid "Could not start {bin}: {e}"
+msgstr "Não foi possível iniciar {bin}: {e}"
+
+#: gui/src/apps.rs
+msgid "Could not update playback"
+msgstr "Não foi possível atualizar a reprodução"
+
+#: gui/src/apps.rs
+msgid "Load Apps"
+msgstr "Carregar apps"
+
+#: gui/src/apps.rs
+msgid "Load the phone's apps to open them in their own windows."
+msgstr "Carregue os apps do celular para abri-los em janelas próprias."
+
+#: gui/src/apps.rs
+msgid "No App List Yet"
+msgstr "Nenhuma lista de apps ainda"
+
+#: gui/src/apps.rs
+msgid "Opening {name}…"
+msgstr "Abrindo {name}…"
+
+#: gui/src/apps.rs
+msgid "Phone apps open in their own windows"
+msgstr "Os apps do celular abrem em janelas próprias"
+
+#: gui/src/apps.rs
+msgid "Phone screen"
+msgstr "Tela do celular"
+
+#: gui/src/apps.rs
+msgid "Recent"
+msgstr "Recentes"
+
+#: gui/src/apps.rs
+msgid "Recent on your phone"
+msgstr "Recentes no celular"
+
+#: gui/src/apps.rs gui/src/messages.rs gui/src/sharehub.rs
+msgid "Refresh"
+msgstr "Atualizar"
+
+#: gui/src/apps.rs
+msgid "Reload the app list from the phone"
+msgstr "Recarregar a lista de apps do celular"
+
+#: gui/src/apps.rs gui/src/display.rs
+msgid "Running"
+msgstr "Em execução"
+
+#: gui/src/apps.rs
+msgid "Screen mirror"
+msgstr "Espelhamento da tela"
+
+#: gui/src/apps.rs
+msgid "Search apps"
+msgstr "Buscar apps"
+
+#: gui/src/apps.rs
+msgid "Search {n} apps"
+msgstr "Buscar em {n} apps"
+
+#: gui/src/apps.rs
+msgid "The phone changed playback routes. Adjust the new route’s volume."
+msgstr "O celular mudou a rota de reprodução. Ajuste o volume da nova rota."
+
+#: gui/src/apps.rs
+msgid "The phone has not connected Bluetooth playback"
+msgstr "O celular não conectou a reprodução por Bluetooth"
+
+#: gui/src/apps.rs gui/src/window.rs
+msgid "The phone is not connected"
+msgstr "O celular não está conectado"
+
+#: gui/src/apps.rs
+msgid "The phone kept its Bluetooth audio connection"
+msgstr "O celular manteve a conexão de áudio Bluetooth"
+
+#: gui/src/apps.rs
+msgid "The stream host did not answer"
+msgstr "O serviço de streaming não respondeu"
+
+#: gui/src/apps.rs
+msgid "The stream host did not start in time"
+msgstr "O serviço de streaming não iniciou a tempo"
+
+#: gui/src/apps.rs
+msgid "The stream host exited ({status}); see {log}"
+msgstr "O serviço de streaming foi encerrado ({status}); veja {log}"
+
+#: gui/src/apps.rs
+msgid "The stream host refused the request"
+msgstr "O serviço de streaming recusou o pedido"
+
+#: gui/src/apps.rs
+msgid "Unexpected --list-apps output"
+msgstr "Saída inesperada de --list-apps"
+
+#: gui/src/apps.rs
+msgid "app list thread failed"
+msgstr "falha na thread da lista de apps"
+
+#: gui/src/apps.rs gui/src/window.rs
+msgid "close thread failed"
+msgstr "falha na thread de fechamento"
+
+#: gui/src/apps.rs
+msgid "could not get the app list"
+msgstr "não foi possível obter a lista de apps"
+
+#: gui/src/apps.rs
+msgid "launch thread failed"
+msgstr "falha na thread de abertura"
+
+#: gui/src/apps.rs
+msgid "{pkg} · work profile"
+msgstr "{pkg} · perfil de trabalho"
+
+#: gui/src/bluetooth_playback.rs
+msgid "Bluetooth is connected. Start playback on the phone to use the mixer."
+msgstr "O Bluetooth está conectado. Inicie a reprodução no celular para usar o mixer."
+
+#: gui/src/bluetooth_playback.rs
+msgid "Bluetooth playback ended"
+msgstr "A reprodução por Bluetooth terminou"
+
+#: gui/src/bluetooth_playback.rs
+msgid "Bluetooth playback stream has no ID"
+msgstr "O fluxo de reprodução Bluetooth não tem ID"
+
+#: gui/src/bluetooth_playback.rs
+msgid "Could not change Bluetooth playback: {e}"
+msgstr "Não foi possível alterar a reprodução por Bluetooth: {e}"
+
+#: gui/src/bluetooth_playback.rs
+msgid "Could not open the Bluetooth audio mixer: {e}"
+msgstr "Não foi possível abrir o mixer de áudio Bluetooth: {e}"
+
+#: gui/src/bluetooth_playback.rs
+msgid "Invalid Bluetooth audio output"
+msgstr "Saída de áudio Bluetooth inválida"
+
+#: gui/src/bluetooth_playback.rs i18n/src/messages.rs
+msgid "Mute must be on or off"
+msgstr "O mudo precisa estar ligado ou desligado"
+
+#: gui/src/bluetooth_playback.rs i18n/src/messages.rs
+msgid "Volume must be between 0 and 100"
+msgstr "O volume precisa estar entre 0 e 100"
+
+#: gui/src/crosscontrol.rs gui/src/display.rs i18n/src/messages.rs
+msgid "Connect the phone first"
+msgstr "Conecte o celular primeiro"
+
+#: gui/src/crosscontrol.rs
+msgid "Connect the phone to use Cross Control."
+msgstr "Conecte o celular para usar o Cross Control."
+
+#: gui/src/crosscontrol.rs
+msgid "Could not save the phone position: {e}"
+msgstr "Não foi possível salvar a posição do celular: {e}"
+
+#: gui/src/crosscontrol.rs gui/src/mirror.rs gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Cross Control"
+msgstr "Cross Control"
+
+#: gui/src/crosscontrol.rs
+msgid "Drag the phone to the side of the screen where it sits. Extend display puts the phone's screen there, and shared mouse and keyboard crosses over along the highlighted part of that edge."
+msgstr "Arraste o celular para o lado da tela em que ele fica. Estender a tela coloca a tela do celular ali, e o mouse e o teclado compartilhados atravessam pela parte destacada dessa borda."
+
+#: gui/src/crosscontrol.rs
+msgid "Duplicate display"
+msgstr "Duplicar a tela"
+
+#: gui/src/crosscontrol.rs
+msgid "Extend display"
+msgstr "Estender a tela"
+
+#: gui/src/crosscontrol.rs
+msgid "Move the pointer past the screen edge onto the phone"
+msgstr "Mova o ponteiro além da borda da tela para chegar ao celular"
+
+#: gui/src/crosscontrol.rs gui/src/window.rs noctalia-plugin/smart-connect/Services/SmartConnect.qml
+msgid "Phone"
+msgstr "Celular"
+
+#: gui/src/crosscontrol.rs
+msgid "Phone position"
+msgstr "Posição do celular"
+
+#: gui/src/crosscontrol.rs
+msgid "Pick a mode to start. Pick it again to stop."
+msgstr "Escolha um modo para iniciar. Escolha-o de novo para parar."
+
+#: gui/src/crosscontrol.rs
+msgid "Push the pointer back out of the phone, or press Ctrl+Alt+Esc, to return to this PC."
+msgstr "Empurre o ponteiro para fora do celular, ou pressione Ctrl+Alt+Esc, para voltar a este PC."
+
+#: gui/src/crosscontrol.rs
+msgid "Shared mouse and keyboard"
+msgstr "Mouse e teclado compartilhados"
+
+#: gui/src/crosscontrol.rs
+msgid "Shared mouse and keyboard is on: push the pointer into the highlighted edge."
+msgstr "O mouse e o teclado compartilhados estão ligados: empurre o ponteiro contra a borda destacada."
+
+#: gui/src/crosscontrol.rs
+msgid "The phone becomes a second screen"
+msgstr "O celular vira uma segunda tela"
+
+#: gui/src/crosscontrol.rs
+msgid "The phone is a second screen for this PC."
+msgstr "O celular é uma segunda tela deste PC."
+
+#: gui/src/crosscontrol.rs
+msgid "The phone is above this PC's screen."
+msgstr "O celular está acima da tela deste PC."
+
+#: gui/src/crosscontrol.rs
+msgid "The phone is below this PC's screen."
+msgstr "O celular está abaixo da tela deste PC."
+
+#: gui/src/crosscontrol.rs
+msgid "The phone is left of this PC's screen."
+msgstr "O celular está à esquerda da tela deste PC."
+
+#: gui/src/crosscontrol.rs
+msgid "The phone is right of this PC's screen."
+msgstr "O celular está à direita da tela deste PC."
+
+#: gui/src/crosscontrol.rs
+msgid "The phone is showing this PC's screen."
+msgstr "O celular está mostrando a tela deste PC."
+
+#: gui/src/crosscontrol.rs gui/src/display.rs
+msgid "The phone shows this PC's screen"
+msgstr "O celular mostra a tela deste PC"
+
+#: gui/src/crosscontrol.rs
+msgid "This PC"
+msgstr "Este PC"
+
+#: gui/src/crosscontrol.rs
+msgid "Use your phone next to this PC: share this PC's mouse and keyboard with it, or use it as a second display."
+msgstr "Use o celular ao lado deste PC: compartilhe com ele o mouse e o teclado do PC, ou use-o como segunda tela."
+
+#: gui/src/daemon.rs i18n/src/messages.rs
+msgid "smartconnectd closed the connection"
+msgstr "o smartconnectd encerrou a conexão"
+
+#: gui/src/display.rs
+msgid ", native size"
+msgstr ", tamanho nativo"
+
+#: gui/src/display.rs
+msgid ", on {o}"
+msgstr ", em {o}"
+
+#: gui/src/display.rs
+msgid ", phone's default size"
+msgstr ", tamanho padrão do celular"
+
+#: gui/src/display.rs
+msgid "A screen made for the phone, removed again afterwards"
+msgstr "Uma tela criada para o celular e removida depois"
+
+#: gui/src/display.rs
+msgid "Advanced"
+msgstr "Avançado"
+
+#: gui/src/display.rs
+msgid "Apply"
+msgstr "Aplicar"
+
+#: gui/src/display.rs
+msgid "Applying the new settings"
+msgstr "Aplicando as novas configurações"
+
+#: gui/src/display.rs
+msgid "Asking the phone to open its display view"
+msgstr "Pedindo ao celular para abrir a tela de exibição"
+
+#: gui/src/display.rs
+msgid "At most this many frames per second; fewer means less to encode and send"
+msgstr "No máximo esta quantidade de quadros por segundo; menos quadros significa menos para codificar e enviar"
+
+#: gui/src/display.rs
+msgid "Automatic (a new screen for the phone)"
+msgstr "Automático (uma nova tela para o celular)"
+
+#: gui/src/display.rs
+msgid "Automatic (first virtual output)"
+msgstr "Automático (primeira saída virtual)"
+
+#: gui/src/display.rs
+msgid "Automatic (not available here)"
+msgstr "Automático (não disponível aqui)"
+
+#: gui/src/display.rs
+msgid "Check again"
+msgstr "Verificar de novo"
+
+#: gui/src/display.rs
+msgid "Connect the phone to start"
+msgstr "Conecte o celular para iniciar"
+
+#: gui/src/display.rs gui/src/window.rs i18n/src/messages.rs
+msgid "Connecting…"
+msgstr "Conectando…"
+
+#: gui/src/display.rs
+msgid "Connection interrupted"
+msgstr "Conexão interrompida"
+
+#: gui/src/display.rs
+msgid "Copied to the clipboard"
+msgstr "Copiado para a área de transferência"
+
+#: gui/src/display.rs
+msgid "Copy “{text}”"
+msgstr "Copiar “{text}”"
+
+#: gui/src/display.rs
+msgid "Could not list the screens"
+msgstr "Não foi possível listar as telas"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Custom"
+msgstr "Personalizada"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Display scale"
+msgstr "Escala da tela"
+
+#: gui/src/display.rs
+msgid "Display settings"
+msgstr "Configurações da tela"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Panel.qml noctalia-plugin/smart-connect/Settings.qml
+msgid "Duplicate"
+msgstr "Duplicar"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Experimental"
+msgstr "Experimental"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Experimental · Extend: turns the phone's monitor when you turn the phone"
+msgstr "Experimental · Estender: gira o monitor do celular quando você vira o aparelho"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Panel.qml noctalia-plugin/smart-connect/Settings.qml
+msgid "Extend"
+msgstr "Estender"
+
+#: gui/src/display.rs
+msgid "Extend is not available on {desktop} (see the hint below)"
+msgstr "Estender não está disponível no {desktop} (veja a dica abaixo)"
+
+#: gui/src/display.rs
+msgid "Extend needs a virtual output"
+msgstr "Estender precisa de uma saída virtual"
+
+#: gui/src/display.rs
+msgid "Extend needs a virtual output (see the hint below)"
+msgstr "Estender precisa de uma saída virtual (veja a dica abaixo)"
+
+#: gui/src/display.rs
+msgid "Extend onto"
+msgstr "Estender para"
+
+#: gui/src/display.rs
+msgid "Extend works on GNOME, KDE Plasma, Hyprland, sway and niri. Here, connect a spare monitor or an HDMI dummy plug and choose it under Advanced, or use Duplicate."
+msgstr "Estender funciona no GNOME, KDE Plasma, Hyprland, sway e niri. Aqui, conecte um monitor extra ou um plugue HDMI fictício e escolha-o em Avançado, ou use Duplicar."
+
+#: gui/src/display.rs
+msgid "Extended onto a virtual output"
+msgstr "Estendido para uma saída virtual"
+
+#: gui/src/display.rs
+msgid "Extended onto {o}"
+msgstr "Estendido para {o}"
+
+#: gui/src/display.rs
+msgid "Fills the phone's screen (its panel resolution, e.g. 2712×1220)"
+msgstr "Preenche a tela do celular (a resolução do painel, por exemplo 2712×1220)"
+
+#: gui/src/display.rs
+msgid "For Duplicate display and Extend display above. To see the phone's screen on this PC instead, use Mirror Screen on the Phone page."
+msgstr "Para Duplicar a tela e Estender a tela, acima. Para ver a tela do celular neste PC, use Espelhar tela na página Celular."
+
+#: gui/src/display.rs
+msgid "Frame rate"
+msgstr "Taxa de quadros"
+
+#: gui/src/display.rs
+msgid "Height"
+msgstr "Altura"
+
+#: gui/src/display.rs
+msgid "High · 8 Mbit/s"
+msgstr "Alta · 8 Mbit/s"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "In % of the shared screen, for the keyboard button on the phone"
+msgstr "Em % da tela compartilhada, para o botão de teclado no celular"
+
+#: gui/src/display.rs
+msgid "Last session failed: {e}"
+msgstr "A última sessão falhou: {e}"
+
+#: gui/src/display.rs
+msgid "Last session: {r}"
+msgstr "Última sessão: {r}"
+
+#: gui/src/display.rs
+msgid "List the outputs again"
+msgstr "Listar as saídas de novo"
+
+#: gui/src/display.rs
+msgid "Low · 2 Mbit/s"
+msgstr "Baixa · 2 Mbit/s"
+
+#: gui/src/display.rs
+msgid "Lower sends less data per frame, which can cut the delay on a busy Wi-Fi"
+msgstr "Mais baixa envia menos dados por quadro, o que pode reduzir o atraso em um Wi-Fi congestionado"
+
+#: gui/src/display.rs
+msgid "Medium · 4 Mbit/s"
+msgstr "Média · 4 Mbit/s"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Mode"
+msgstr "Modo"
+
+#: gui/src/display.rs
+msgid "No on-screen keyboard"
+msgstr "Sem teclado na tela"
+
+#: gui/src/display.rs gui/src/phoneaudio.rs gui/src/share.rs gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Off"
+msgstr "Desligado"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "On-screen keyboard height"
+msgstr "Altura do teclado na tela"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Panel.qml noctalia-plugin/smart-connect/Settings.qml
+msgid "Phone as display"
+msgstr "Celular como tela"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Phone default"
+msgstr "Padrão do celular"
+
+#: gui/src/display.rs
+msgid "Phone display failed: {e}"
+msgstr "Falha na tela do celular: {e}"
+
+#: gui/src/display.rs
+msgid "Phone display: {r}"
+msgstr "Tela do celular: {r}"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Phone native"
+msgstr "Nativa do celular"
+
+#: gui/src/display.rs
+msgid "Pixels"
+msgstr "Pixels"
+
+#: gui/src/display.rs
+msgid "Plug it in, or choose another output under Advanced."
+msgstr "Conecte-a ou escolha outra saída em Avançado."
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Resolution"
+msgstr "Resolução"
+
+#: gui/src/display.rs
+msgid "Restart the session with these settings"
+msgstr "Reiniciar a sessão com estas configurações"
+
+#: gui/src/display.rs i18n/src/messages.rs
+msgid "Restarting…"
+msgstr "Reiniciando…"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Rotate with the phone"
+msgstr "Girar com o celular"
+
+#: gui/src/display.rs
+msgid "Run <tt>sudo modprobe vkms</tt> (adds Virtual-1), or plug in an HDMI dummy and choose it under Advanced. To load vkms at every boot: <tt>echo vkms | sudo tee /etc/modules-load.d/vkms.conf</tt>"
+msgstr "Execute <tt>sudo modprobe vkms</tt> (adiciona Virtual-1), ou conecte um plugue HDMI fictício e escolha-o em Avançado. Para carregar o vkms em toda inicialização: <tt>echo vkms | sudo tee /etc/modules-load.d/vkms.conf</tt>"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Send PC audio to the phone"
+msgstr "Enviar o áudio do PC para o celular"
+
+#: gui/src/display.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Show this PC's screen on the phone"
+msgstr "Mostrar a tela deste PC no celular"
+
+#: gui/src/display.rs
+msgid "Showing {o}"
+msgstr "Mostrando {o}"
+
+#: gui/src/display.rs
+msgid "Size of text and windows on the phone; bigger means less room"
+msgstr "Tamanho do texto e das janelas no celular; maior significa menos espaço"
+
+#: gui/src/display.rs
+msgid "Smart Connect on the phone opens its display view"
+msgstr "O Smart Connect no celular abre a tela de exibição"
+
+#: gui/src/display.rs
+msgid "Start"
+msgstr "Iniciar"
+
+#: gui/src/display.rs
+msgid "Started outside Smart Connect: {settings}"
+msgstr "Iniciado fora do Smart Connect: {settings}"
+
+#: gui/src/display.rs gui/src/share.rs gui/src/tray.rs gui/src/window.rs i18n/src/messages.rs
+msgid "Starting…"
+msgstr "Iniciando…"
+
+#: gui/src/display.rs
+msgid "Stop"
+msgstr "Parar"
+
+#: gui/src/display.rs i18n/src/messages.rs
+msgid "Stopping…"
+msgstr "Parando…"
+
+#: gui/src/display.rs
+msgid "Stream quality"
+msgstr "Qualidade da transmissão"
+
+#: gui/src/display.rs
+msgid "Streaming{size} to the phone"
+msgstr "Transmitindo{size} para o celular"
+
+#: gui/src/display.rs
+msgid "Switched on at the stream size while sharing, off again afterwards"
+msgstr "Ligada no tamanho da transmissão durante o compartilhamento e desligada depois"
+
+#: gui/src/display.rs
+msgid "Telling the phone to stop"
+msgstr "Avisando o celular para parar"
+
+#: gui/src/display.rs
+msgid "The first virtual (vkms) output, e.g. Virtual-1"
+msgstr "A primeira saída virtual (vkms), por exemplo Virtual-1"
+
+#: gui/src/display.rs
+msgid "The keyboard button on the phone opens wvkbd on the shared screen. Install it, e.g. <tt>yay -S wvkbd</tt>"
+msgstr "O botão de teclado no celular abre o wvkbd na tela compartilhada. Instale-o, por exemplo com <tt>yay -S wvkbd</tt>"
+
+#: gui/src/display.rs
+msgid "The old session did not stop, so nothing was restarted"
+msgstr "A sessão antiga não parou, então nada foi reiniciado"
+
+#: gui/src/display.rs
+msgid "The phone answered; starting the stream"
+msgstr "O celular respondeu; iniciando a transmissão"
+
+#: gui/src/display.rs
+msgid "The phone becomes a second monitor"
+msgstr "O celular vira um segundo monitor"
+
+#: gui/src/display.rs
+msgid "The phone becomes a second monitor next to this screen"
+msgstr "O celular vira um segundo monitor ao lado desta tela"
+
+#: gui/src/display.rs
+msgid "The phone display is still running; press Stop again"
+msgstr "A tela do celular ainda está em execução; pressione Parar de novo"
+
+#: gui/src/display.rs
+msgid "This desktop"
+msgstr "Este ambiente"
+
+#: gui/src/display.rs
+msgid "Very high · 16 Mbit/s"
+msgstr "Muito alta · 16 Mbit/s"
+
+#: gui/src/display.rs gui/src/share.rs i18n/src/messages.rs
+msgid "Waiting for the phone…"
+msgstr "Aguardando o celular…"
+
+#: gui/src/display.rs
+msgid "What the phone asks for, usually 1920×1080"
+msgstr "O que o celular pede, normalmente 1920×1080"
+
+#: gui/src/display.rs
+msgid "Which output to extend onto"
+msgstr "Para qual saída estender"
+
+#: gui/src/display.rs
+msgid "Width"
+msgstr "Largura"
+
+#: gui/src/display.rs
+msgid "Width and height below"
+msgstr "Largura e altura abaixo"
+
+#: gui/src/display.rs
+msgid "could not run {bin} ({e})"
+msgstr "não foi possível executar {bin} ({e})"
+
+#: gui/src/display.rs
+msgid "ended ({l})"
+msgstr "encerrada ({l})"
+
+#: gui/src/display.rs
+msgid "monitor"
+msgstr "monitor"
+
+#: gui/src/display.rs
+msgid "off"
+msgstr "desligada"
+
+#: gui/src/display.rs
+msgid "on"
+msgstr "ligada"
+
+#: gui/src/display.rs i18n/src/messages.rs
+msgid "smartconnectd stopped"
+msgstr "o smartconnectd parou"
+
+#: gui/src/display.rs
+msgid "stopped from this PC"
+msgstr "encerrada neste PC"
+
+#: gui/src/display.rs i18n/src/messages.rs
+msgid "stopped on the phone"
+msgstr "encerrada no celular"
+
+#: gui/src/display.rs i18n/src/messages.rs
+msgid "the connection to the phone failed (ICE)"
+msgstr "a conexão com o celular falhou (ICE)"
+
+#: gui/src/display.rs i18n/src/messages.rs
+msgid "the phone refused the session"
+msgstr "o celular recusou a sessão"
+
+#: gui/src/display.rs
+msgid "unexpected output list ({e})"
+msgstr "lista de saídas inesperada ({e})"
+
+#: gui/src/display.rs i18n/src/messages.rs
+msgid "unknown error"
+msgstr "erro desconhecido"
+
+#: gui/src/display.rs
+msgid "virtual"
+msgstr "virtual"
+
+#: gui/src/display.rs
+msgid "{bin} was not found next to this app or on PATH (install it with packaging/install.sh, or set {variable})"
+msgstr "{bin} não foi encontrado ao lado deste app nem no PATH (instale-o com packaging/install.sh ou defina {variable})"
+
+#: gui/src/display.rs
+msgid "{command}: {error} (an older {bin}? reinstall it)"
+msgstr "{command}: {error} (um {bin} mais antigo? reinstale-o)"
+
+#: gui/src/display.rs
+msgid "{desktop} cannot add a screen for the phone"
+msgstr "{desktop} não consegue adicionar uma tela para o celular"
+
+#: gui/src/display.rs
+msgid "{f} fps"
+msgstr "{f} qps"
+
+#: gui/src/display.rs
+msgid "{name} is not connected"
+msgstr "{name} não está conectada"
+
+#: gui/src/display.rs
+msgid "{saved} (not connected)"
+msgstr "{saved} (não conectada)"
+
+#: gui/src/files.rs
+msgid "Camera"
+msgstr "Câmera"
+
+#: gui/src/files.rs
+msgid "Changes in the mounted folder (copy, rename, delete, new folders) are made on the phone."
+msgstr "As alterações na pasta montada (copiar, renomear, excluir, novas pastas) são feitas no celular."
+
+#: gui/src/files.rs gui/src/share.rs
+msgid "Change…"
+msgstr "Alterar…"
+
+#: gui/src/files.rs
+msgid "Choose the mount folder"
+msgstr "Escolha a pasta de montagem"
+
+#: gui/src/files.rs
+msgid "Connect the phone to open its storage"
+msgstr "Conecte o celular para abrir o armazenamento dele"
+
+#: gui/src/files.rs
+msgid "Connect your phone to mount its storage."
+msgstr "Conecte o celular para montar o armazenamento dele."
+
+#: gui/src/files.rs gui/src/share.rs
+msgid "Could not choose a folder: {e}"
+msgstr "Não foi possível escolher uma pasta: {e}"
+
+#: gui/src/files.rs gui/src/send.rs gui/src/share.rs
+msgid "Could not create {dir}: {e}"
+msgstr "Não foi possível criar {dir}: {e}"
+
+#: gui/src/files.rs
+msgid "Could not mount the phone's storage. Is the phone connected?"
+msgstr "Não foi possível montar o armazenamento do celular. Ele está conectado?"
+
+#: gui/src/files.rs
+msgid "Could not mount the phone's storage: {line}"
+msgstr "Não foi possível montar o armazenamento do celular: {line}"
+
+#: gui/src/files.rs gui/src/send.rs gui/src/share.rs
+msgid "Could not open the folder: {e}"
+msgstr "Não foi possível abrir a pasta: {e}"
+
+#: gui/src/files.rs
+msgid "Documents"
+msgstr "Documentos"
+
+#: gui/src/files.rs
+msgid "Downloads"
+msgstr "Downloads"
+
+#: gui/src/files.rs
+msgid "Handshaking with the phone…"
+msgstr "Estabelecendo a conexão com o celular…"
+
+#: gui/src/files.rs
+msgid "Mount"
+msgstr "Montar"
+
+#: gui/src/files.rs
+msgid "Mount automatically when connected"
+msgstr "Montar automaticamente ao conectar"
+
+#: gui/src/files.rs
+msgid "Mount location"
+msgstr "Local de montagem"
+
+#: gui/src/files.rs
+msgid "Mount the phone's storage to browse its files from this PC."
+msgstr "Monte o armazenamento do celular para navegar pelos arquivos dele neste PC."
+
+#: gui/src/files.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Mounting…"
+msgstr "Montando…"
+
+#: gui/src/files.rs
+msgid "Open in Files"
+msgstr "Abrir em Arquivos"
+
+#: gui/src/files.rs gui/src/help.rs
+msgid "Phone storage"
+msgstr "Armazenamento do celular"
+
+#: gui/src/files.rs
+msgid "Phone storage mounted"
+msgstr "Armazenamento do celular montado"
+
+#: gui/src/files.rs
+msgid "Phone storage unmounted"
+msgstr "Armazenamento do celular desmontado"
+
+#: gui/src/files.rs
+msgid "Quick folders"
+msgstr "Pastas rápidas"
+
+#: gui/src/files.rs
+msgid "Read-only"
+msgstr "Somente leitura"
+
+#: gui/src/files.rs
+msgid "Remounting the phone's storage…"
+msgstr "Remontando o armazenamento do celular…"
+
+#: gui/src/files.rs
+msgid "Screenshots"
+msgstr "Capturas de tela"
+
+#: gui/src/files.rs
+msgid "Still mounting; it opens when ready"
+msgstr "Ainda montando; a pasta abre quando estiver pronta"
+
+#: gui/src/files.rs
+msgid "Storage"
+msgstr "Armazenamento"
+
+#: gui/src/files.rs
+msgid "That folder is not on the phone"
+msgstr "Essa pasta não existe no celular"
+
+#: gui/src/files.rs
+msgid "The phone is offline right now. Its storage reconnects by itself when the phone is back."
+msgstr "O celular está offline no momento. O armazenamento se reconecta sozinho quando ele voltar."
+
+#: gui/src/files.rs
+msgid "The phone's storage is no longer mounted."
+msgstr "O armazenamento do celular não está mais montado."
+
+#: gui/src/files.rs
+msgid "The phone's storage isn't responding. Try again in a moment."
+msgstr "O armazenamento do celular não está respondendo. Tente de novo em instantes."
+
+#: gui/src/files.rs
+msgid "The phone's storage mount stopped working (its helper ended), so it was cleared."
+msgstr "A montagem do armazenamento do celular parou de funcionar (o programa auxiliar foi encerrado) e foi removida."
+
+#: gui/src/files.rs
+msgid "The phone's storage mounted, but it isn't readable yet. Try Open again in a moment."
+msgstr "O armazenamento do celular foi montado, mas ainda não pode ser lido. Tente Abrir de novo em instantes."
+
+#: gui/src/files.rs
+msgid "The phone's storage was unmounted."
+msgstr "O armazenamento do celular foi desmontado."
+
+#: gui/src/files.rs
+msgid "The phone's storage was unmounted: {line}"
+msgstr "O armazenamento do celular foi desmontado: {line}"
+
+#: gui/src/files.rs
+msgid "Unmount"
+msgstr "Desmontar"
+
+#: gui/src/files.rs
+msgid "Unmount failed: {e}"
+msgstr "Falha ao desmontar: {e}"
+
+#: gui/src/files.rs
+msgid "Unmounting…"
+msgstr "Desmontando…"
+
+#: gui/src/files.rs
+msgid "Use folder"
+msgstr "Usar pasta"
+
+#: gui/src/files.rs
+msgid "could not open the mount log: {e}"
+msgstr "não foi possível abrir o log da montagem: {e}"
+
+#: gui/src/files.rs
+msgid "could not run fusermount3: {e}"
+msgstr "não foi possível executar o fusermount3: {e}"
+
+#: gui/src/files.rs
+msgid "unmount thread failed"
+msgstr "falha na thread de desmontagem"
+
+#: gui/src/files.rs
+msgid "{command} exited with {status}"
+msgstr "{command} terminou com {status}"
+
+#: gui/src/files.rs
+msgid "{dir} is already mounted by another program (the Noctalia panel?). Unmount it there, or with fusermount3 -u."
+msgstr "{dir} já está montada por outro programa (o painel do Noctalia?). Desmonte-a por lá ou com fusermount3 -u."
+
+#: gui/src/files.rs
+msgid "{dir} · not responding right now"
+msgstr "{dir} · sem resposta no momento"
+
+#: gui/src/files.rs
+msgid "{dir} · the phone is offline; it reconnects when the phone is back"
+msgstr "{dir} · o celular está offline; a pasta se reconecta quando ele voltar"
+
+#: gui/src/files.rs gui/src/share.rs
+msgid "{path} (default)"
+msgstr "{path} (padrão)"
+
+#: gui/src/help.rs
+msgid "A real Escape key"
+msgstr "Uma tecla Escape de verdade"
+
+#: gui/src/help.rs
+msgid "Apps → Recent on your phone opens an app you were using on the phone in its own window."
+msgstr "Apps → Recentes no celular abre em uma janela própria um app que você estava usando no celular."
+
+#: gui/src/help.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Back"
+msgstr "Voltar"
+
+#: gui/src/help.rs
+msgid "Continue a phone app here"
+msgstr "Continuar aqui um app do celular"
+
+#: gui/src/help.rs
+msgid "Copy an image on one side and paste it on the other. Other files don't go through the clipboard: use Send files."
+msgstr "Copie uma imagem de um lado e cole do outro. Outros arquivos não passam pela área de transferência: use o envio de arquivos."
+
+#: gui/src/help.rs
+msgid "Drop files on this window or on a phone window, use Files → Choose files…, or in GNOME Files right-click → Scripts → Send to phone."
+msgstr "Solte arquivos nesta janela ou em uma janela do celular, use Arquivos → Escolher arquivos… ou, no Arquivos do GNOME, clique com o botão direito → Scripts → Enviar para o celular."
+
+#: gui/src/help.rs
+msgid "Files from the phone"
+msgstr "Arquivos do celular"
+
+#: gui/src/help.rs
+msgid "Files → Mount shows the phone's storage as a folder you can copy into, rename and delete in."
+msgstr "Arquivos → Montar mostra o armazenamento do celular como uma pasta em que você pode copiar, renomear e excluir."
+
+#: gui/src/help.rs gui/src/window.rs
+msgid "Help & shortcuts"
+msgstr "Ajuda e atalhos"
+
+#: gui/src/help.rs
+msgid "Home"
+msgstr "Início"
+
+#: gui/src/help.rs
+msgid "Images on the clipboard"
+msgstr "Imagens na área de transferência"
+
+#: gui/src/help.rs
+msgid "In a phone window"
+msgstr "Em uma janela do celular"
+
+#: gui/src/help.rs
+msgid "Mouse back button"
+msgstr "Botão voltar do mouse"
+
+#: gui/src/help.rs
+msgid "Mouse wheel"
+msgstr "Roda do mouse"
+
+#: gui/src/help.rs
+msgid "Other keys"
+msgstr "Outras teclas"
+
+#: gui/src/help.rs
+msgid "Recents; in mobile desktop, switch apps (keep Ctrl+Alt held, press R again to move on)"
+msgstr "Recentes; no desktop móvel, alterna entre apps (mantenha Ctrl+Alt e pressione R de novo para avançar)"
+
+#: gui/src/help.rs
+msgid "Scroll"
+msgstr "Rolar"
+
+#: gui/src/help.rs gui/src/send.rs
+msgid "Send files to the phone"
+msgstr "Enviar arquivos para o celular"
+
+#: gui/src/help.rs gui/src/sharehub.rs gui/src/window.rs
+msgid "Share Hub"
+msgstr "Share Hub"
+
+#: gui/src/help.rs
+msgid "Share them from the phone with Smart Connect's Send files. They are saved to Downloads/SmartConnect."
+msgstr "Compartilhe-os no celular com a opção de enviar arquivos do Smart Connect. Eles são salvos em Downloads/SmartConnect."
+
+#: gui/src/help.rs
+msgid "Super: the app launcher in mobile desktop"
+msgstr "Super: o menu de apps no desktop móvel"
+
+#: gui/src/help.rs
+msgid "The Share Hub tab mirrors the phone's Share hub: Save files from it, or drop files on that tab to put them in the hub."
+msgstr "A aba Share Hub espelha o Share Hub do celular: salve arquivos dele, ou solte arquivos nessa aba para colocá-los no hub."
+
+#: gui/src/help.rs
+msgid "The mirror and app windows, while they have keyboard focus. The Super key stays with your desktop."
+msgstr "As janelas de espelhamento e de apps, enquanto têm o foco do teclado. A tecla Super continua com o seu ambiente."
+
+#: gui/src/help.rs
+msgid "Tips"
+msgstr "Dicas"
+
+#: gui/src/help.rs
+msgid "Typed on the phone (Ctrl+C, Ctrl+V, arrows, …)"
+msgstr "Digitadas no celular (Ctrl+C, Ctrl+V, setas, …)"
+
+#: gui/src/lastdevice.rs
+msgid "just now"
+msgstr "agora mesmo"
+
+#: gui/src/lastdevice.rs
+msgid "last connected {when}"
+msgstr "última conexão {when}"
+
+#: gui/src/lastdevice.rs
+msgid "yesterday"
+msgstr "ontem"
+
+#: gui/src/lastdevice.rs
+msgid "{n} days ago"
+msgstr "há {n} dias"
+
+#: gui/src/lastdevice.rs
+msgid "{n} h ago"
+msgstr "há {n} h"
+
+#: gui/src/lastdevice.rs
+msgid "{n} min ago"
+msgstr "há {n} min"
+
+#: gui/src/main.rs
+msgid "Open Smart Connect playback settings"
+msgstr "Abrir as configurações de reprodução do Smart Connect"
+
+#: gui/src/messages.rs
+msgid "1 message"
+msgid_plural "{n} messages"
+msgstr[0] "1 mensagem"
+msgstr[1] "{n} mensagens"
+
+#: gui/src/messages.rs
+msgid "1 unread"
+msgid_plural "{n} unread"
+msgstr[0] "1 não lida"
+msgstr[1] "{n} não lidas"
+
+#: gui/src/messages.rs
+msgid "Connect phone, then refresh Messages."
+msgstr "Conecte o celular e atualize as Mensagens."
+
+#: gui/src/messages.rs
+msgid "Enable Messages permission in Smart Connect on phone, then press Refresh."
+msgstr "Ative a permissão de Mensagens no Smart Connect do celular e pressione Atualizar."
+
+#: gui/src/messages.rs gui/src/window.rs
+msgid "Messages"
+msgstr "Mensagens"
+
+#: gui/src/messages.rs
+msgid "Messages request worker failed."
+msgstr "A busca de mensagens falhou."
+
+#: gui/src/messages.rs
+msgid "Messages stay on phone. This view keeps no local history."
+msgstr "As mensagens ficam no celular. Esta tela não guarda histórico local."
+
+#: gui/src/messages.rs
+msgid "No recent SMS conversations on phone."
+msgstr "Nenhuma conversa de SMS recente no celular."
+
+#: gui/src/messages.rs
+msgid "Phone returned an invalid Messages response."
+msgstr "O celular devolveu uma resposta de Mensagens inválida."
+
+#: gui/src/messages.rs gui/src/send.rs src/notifications.rs
+msgid "Send"
+msgstr "Enviar"
+
+#: gui/src/messages.rs
+msgid "Syncing messages from phone…"
+msgstr "Sincronizando as mensagens do celular…"
+
+#: gui/src/messages.rs
+msgid "Write SMS"
+msgstr "Escrever SMS"
+
+#: gui/src/mirror.rs
+msgid "Mirroring"
+msgstr "Espelhamento"
+
+#: gui/src/mirror.rs
+msgid "{program} stopped"
+msgstr "{program} foi encerrado"
+
+#: gui/src/mirror.rs
+msgid "{program} stopped ({s})"
+msgstr "{program} foi encerrado ({s})"
+
+#: gui/src/phoneaudio.rs
+msgid "Bluetooth audio"
+msgstr "Áudio Bluetooth"
+
+#: gui/src/phoneaudio.rs
+msgid "Can't reach the Smart Connect service: {why}"
+msgstr "Não foi possível falar com o serviço Smart Connect: {why}"
+
+#: gui/src/phoneaudio.rs
+msgid "Choose how the phone sends media to this PC"
+msgstr "Escolha como o celular envia mídia para este PC"
+
+#: gui/src/phoneaudio.rs
+msgid "Not available: pair the phone with this PC in the system's Bluetooth settings"
+msgstr "Não disponível: pareie o celular com este PC nas configurações de Bluetooth do sistema"
+
+#: gui/src/phoneaudio.rs
+msgid "Off: the phone's media plays on the phone"
+msgstr "Desligado: a mídia do celular toca no celular"
+
+#: gui/src/phoneaudio.rs
+msgid "On: the phone's media plays through this PC"
+msgstr "Ligado: a mídia do celular toca neste PC"
+
+#: gui/src/phoneaudio.rs
+msgid "PC microphone in use"
+msgstr "Microfone do PC em uso"
+
+#: gui/src/phoneaudio.rs
+msgid "Phone audio"
+msgstr "Áudio do celular"
+
+#: gui/src/phoneaudio.rs
+msgid "Phone calls"
+msgstr "Chamadas do celular"
+
+#: gui/src/phoneaudio.rs
+msgid "Phone media"
+msgstr "Mídia do celular"
+
+#: gui/src/phoneaudio.rs
+msgid "Playback settings"
+msgstr "Configurações de reprodução"
+
+#: gui/src/phoneaudio.rs
+msgid "Plays the phone's audio on this PC whenever the phone connects to Smart Connect"
+msgstr "Reproduz o áudio do celular neste PC sempre que ele se conecta ao Smart Connect"
+
+#: gui/src/phoneaudio.rs
+msgid "Ready when you switch call audio to this PC"
+msgstr "Pronto para quando você passar o áudio da chamada para este PC"
+
+#: gui/src/phoneaudio.rs
+msgid "The audio request failed"
+msgstr "O pedido de áudio falhou"
+
+#: gui/src/phoneaudio.rs
+msgid "Turn on with the phone"
+msgstr "Ligar junto com o celular"
+
+#: gui/src/phoneaudio.rs
+msgid "Update the Smart Connect stream host to use PC call audio"
+msgstr "Atualize o serviço de streaming do Smart Connect para usar o áudio de chamadas no PC"
+
+#: gui/src/phoneaudio.rs
+msgid "Use Bluetooth playback whenever the phone connects"
+msgstr "Usar a reprodução por Bluetooth sempre que o celular se conectar"
+
+#: gui/src/phoneaudio.rs
+msgid "Use Wi-Fi or USB for call audio and the PC microphone"
+msgstr "Usar Wi-Fi ou USB para o áudio de chamadas e o microfone do PC"
+
+#: gui/src/phoneaudio.rs
+msgid "Wi-Fi or USB"
+msgstr "Wi-Fi ou USB"
+
+#: gui/src/playback.rs
+msgid "Adjusts the volume on your phone"
+msgstr "Ajusta o volume no celular"
+
+#: gui/src/playback.rs
+msgid "Bluetooth media playback"
+msgstr "Reprodução de mídia por Bluetooth"
+
+#: gui/src/playback.rs
+msgid "Checking the phone connection…"
+msgstr "Verificando a conexão com o celular…"
+
+#: gui/src/playback.rs
+msgid "Connect your phone to adjust its volume"
+msgstr "Conecte o celular para ajustar o volume dele"
+
+#: gui/src/playback.rs
+msgid "Could not adjust the phone volume"
+msgstr "Não foi possível ajustar o volume do celular"
+
+#: gui/src/playback.rs
+msgid "Could not read the playback settings"
+msgstr "Não foi possível ler as configurações de reprodução"
+
+#: gui/src/playback.rs
+msgid "Lower phone volume"
+msgstr "Diminuir o volume do celular"
+
+#: gui/src/playback.rs
+msgid "Mute playback"
+msgstr "Silenciar a reprodução"
+
+#: gui/src/playback.rs
+msgid "Output device"
+msgstr "Dispositivo de saída"
+
+#: gui/src/playback.rs
+msgid "PC playback volume"
+msgstr "Volume de reprodução no PC"
+
+#: gui/src/playback.rs
+msgid "Phone volume"
+msgstr "Volume do celular"
+
+#: gui/src/playback.rs
+msgid "Playback for streamed apps and phone calls"
+msgstr "Reprodução de apps transmitidos e chamadas do celular"
+
+#: gui/src/playback.rs
+msgid "Raise phone volume"
+msgstr "Aumentar o volume do celular"
+
+#: gui/src/playback.rs
+msgid "Smart Connect Playback"
+msgstr "Reprodução do Smart Connect"
+
+#: gui/src/playback.rs
+msgid "System default"
+msgstr "Padrão do sistema"
+
+#: gui/src/playback.rs
+msgid "Wi-Fi or USB playback"
+msgstr "Reprodução por Wi-Fi ou USB"
+
+#: gui/src/send.rs
+msgid "Choose files…"
+msgstr "Escolher arquivos…"
+
+#: gui/src/send.rs gui/src/sharehub.rs
+msgid "Could not choose files: {e}"
+msgstr "Não foi possível escolher arquivos: {e}"
+
+#: gui/src/send.rs
+msgid "Couldn't send: the request failed"
+msgstr "Não foi possível enviar: o pedido falhou"
+
+#: gui/src/send.rs
+msgid "Couldn't send: {e}"
+msgstr "Não foi possível enviar: {e}"
+
+#: gui/src/send.rs
+msgid "Files the phone sends with Send files are saved to {dir}"
+msgstr "Os arquivos enviados pelo celular são salvos em {dir}"
+
+#: gui/src/send.rs
+msgid "Only files can be sent to the phone, not folders"
+msgstr "Só é possível enviar arquivos para o celular, não pastas"
+
+#: gui/src/send.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Open"
+msgstr "Abrir"
+
+#: gui/src/send.rs
+msgid "Or drop files anywhere on this window."
+msgstr "Ou solte arquivos em qualquer lugar desta janela."
+
+#: gui/src/send.rs
+msgid "Received files"
+msgstr "Arquivos recebidos"
+
+#: gui/src/send.rs
+msgid "Send and receive"
+msgstr "Enviar e receber"
+
+#: gui/src/send.rs
+msgid "Send to the phone"
+msgstr "Enviar para o celular"
+
+#: gui/src/send.rs
+msgid "Sending {name}…"
+msgstr "Enviando {name}…"
+
+#: gui/src/send.rs
+msgid "Sending {n} files…"
+msgstr "Enviando {n} arquivos…"
+
+#: gui/src/send.rs
+msgid "Sent {name} to the phone"
+msgstr "{name} enviado para o celular"
+
+#: gui/src/send.rs
+msgid "Sent {n} files to the phone"
+msgstr "{n} arquivos enviados para o celular"
+
+#: gui/src/setup.rs
+msgid "Allow"
+msgstr "Permitir"
+
+#: gui/src/setup.rs
+msgid "Copied"
+msgstr "Copiado"
+
+#: gui/src/setup.rs
+msgid "Copy commands"
+msgstr "Copiar comandos"
+
+#: gui/src/setup.rs
+msgid "If the phone can't connect, allow port {port}/tcp and mDNS (5353/udp) in a terminal."
+msgstr "Se o celular não conseguir se conectar, libere a porta {port}/tcp e o mDNS (5353/udp) em um terminal."
+
+#: gui/src/setup.rs
+msgid "If the phone can't connect, allow port {port}/tcp and mDNS (you'll be asked for your password)."
+msgstr "Se o celular não conseguir se conectar, libere a porta {port}/tcp e o mDNS (sua senha será solicitada)."
+
+#: gui/src/setup.rs
+msgid "Not now"
+msgstr "Agora não"
+
+#: gui/src/setup.rs
+msgid "Set up"
+msgstr "Configurar"
+
+#: gui/src/setup.rs
+msgid "Setup failed: {why}"
+msgstr "A configuração falhou: {why}"
+
+#: gui/src/setup.rs
+msgid "That did not work. Copy the commands and run them in a terminal instead."
+msgstr "Não funcionou. Copie os comandos e execute-os em um terminal."
+
+#: gui/src/setup.rs
+msgid "The firewall may block the phone"
+msgstr "O firewall pode estar bloqueando o celular"
+
+#: gui/src/setup.rs
+msgid "This file is a different version than the one installed. Update to it? Your pairing and settings are kept."
+msgstr "Este arquivo é de uma versão diferente da instalada. Atualizar para ela? O pareamento e as configurações são mantidos."
+
+#: gui/src/setup.rs
+msgid "Try without installing"
+msgstr "Testar sem instalar"
+
+#: gui/src/setup.rs
+msgid "Update"
+msgstr "Atualizar"
+
+#: gui/src/setup.rs
+msgid "Update Smart Connect"
+msgstr "Atualizar o Smart Connect"
+
+#: gui/src/setup.rs
+msgid "Use your Motorola phone with this PC: notifications, clipboard, mirroring, files, and the phone as a second screen.\n\nSetting up installs Smart Connect for your user (no password needed), adds it to your apps and keeps it connected in the background."
+msgstr "Use seu celular Motorola com este PC: notificações, área de transferência, espelhamento, arquivos e o celular como segunda tela.\n\nA configuração instala o Smart Connect para o seu usuário (sem precisar de senha), adiciona-o aos seus apps e o mantém conectado em segundo plano."
+
+#: gui/src/setup.rs
+msgid "Welcome to Smart Connect"
+msgstr "Boas-vindas ao Smart Connect"
+
+#: gui/src/setup.rs
+msgid "the setup did not finish"
+msgstr "a configuração não terminou"
+
+#: gui/src/setup.rs
+msgid "ufw may block the phone"
+msgstr "O ufw pode estar bloqueando o celular"
+
+#: gui/src/share.rs
+msgid "Choose the folder to share"
+msgstr "Escolha a pasta para compartilhar"
+
+#: gui/src/share.rs
+msgid "Deleted files go to the Trash, so you can restore them"
+msgstr "Os arquivos excluídos vão para a Lixeira, e você pode restaurá-los"
+
+#: gui/src/share.rs
+msgid "Files and folders whose names start with a dot, such as ~/.ssh"
+msgstr "Arquivos e pastas cujo nome começa com ponto, como ~/.ssh"
+
+#: gui/src/share.rs
+msgid "Include hidden files"
+msgstr "Incluir arquivos ocultos"
+
+#: gui/src/share.rs
+msgid "Let the phone delete files"
+msgstr "Permitir que o celular exclua arquivos"
+
+#: gui/src/share.rs
+msgid "Open the shared folder"
+msgstr "Abrir a pasta compartilhada"
+
+#: gui/src/share.rs
+msgid "Share a folder with the phone"
+msgstr "Compartilhar uma pasta com o celular"
+
+#: gui/src/share.rs
+msgid "Share folder"
+msgstr "Compartilhar pasta"
+
+#: gui/src/share.rs
+msgid "Share with the phone"
+msgstr "Compartilhar com o celular"
+
+#: gui/src/share.rs
+msgid "Shared folder"
+msgstr "Pasta compartilhada"
+
+#: gui/src/share.rs
+msgid "Starts when the phone connects"
+msgstr "Inicia quando o celular se conecta"
+
+#: gui/src/share.rs
+msgid "Status"
+msgstr "Status"
+
+#: gui/src/share.rs
+msgid "Stopped: {e}"
+msgstr "Parado: {e}"
+
+#: gui/src/share.rs
+msgid "The phone can browse it in its Files app while it's connected"
+msgstr "O celular pode navegar por ela no app Arquivos enquanto está conectado"
+
+#: gui/src/share.rs
+msgid "The phone has the folder: Smart Connect's Files tab, or the phone's Files app."
+msgstr "O celular já tem a pasta: na aba Arquivos do Smart Connect ou no app Arquivos do celular."
+
+#: gui/src/share.rs
+msgid "The phone hasn't connected yet. Check that TCP port 2049 is open in your firewall (in the zone of your Wi-Fi connection)."
+msgstr "O celular ainda não se conectou. Verifique se a porta TCP 2049 está aberta no firewall (na zona da sua conexão Wi-Fi)."
+
+#: gui/src/share.rs
+msgid "The phone sees the folder in its Files app and in Smart Connect's Files tab. It can open and copy files, but not change them."
+msgstr "O celular vê a pasta no app Arquivos dele e na aba Arquivos do Smart Connect. Ele pode abrir e copiar arquivos, mas não alterá-los."
+
+#: gui/src/share.rs
+msgid "Waiting for the phone to connect…"
+msgstr "Aguardando o celular se conectar…"
+
+#: gui/src/share.rs
+msgid "could not open the share log: {e}"
+msgstr "não foi possível abrir o log do compartilhamento: {e}"
+
+#: gui/src/share.rs i18n/src/messages.rs
+msgid "the share helper exited ({status})"
+msgstr "o programa de compartilhamento foi encerrado ({status})"
+
+#: gui/src/sharehub.rs
+msgid "Add"
+msgstr "Adicionar"
+
+#: gui/src/sharehub.rs
+msgid "Add files…"
+msgstr "Adicionar arquivos…"
+
+#: gui/src/sharehub.rs
+msgid "Add files… or drop files on this page."
+msgstr "Adicione arquivos… ou solte-os nesta página."
+
+#: gui/src/sharehub.rs
+msgid "Add to Share Hub"
+msgstr "Adicionar ao Share Hub"
+
+#: gui/src/sharehub.rs
+msgid "Adding to Share Hub…"
+msgstr "Adicionando ao Share Hub…"
+
+#: gui/src/sharehub.rs
+msgid "Files in the phone's Share hub appear here. Add files, or drop them on this page, to put them in the hub for the phone."
+msgstr "Os arquivos do Share Hub do celular aparecem aqui. Adicione arquivos, ou solte-os nesta página, para colocá-los no hub do celular."
+
+#: gui/src/sharehub.rs
+msgid "From this PC"
+msgstr "Deste PC"
+
+#: gui/src/sharehub.rs
+msgid "From your phone"
+msgstr "Do seu celular"
+
+#: gui/src/sharehub.rs
+msgid "Nothing yet"
+msgstr "Nada ainda"
+
+#: gui/src/sharehub.rs
+msgid "On the phone, open Smart Connect → Share hub and add files."
+msgstr "No celular, abra Smart Connect → Share Hub e adicione arquivos."
+
+#: gui/src/sharehub.rs
+msgid "Only files can be added to Share Hub, not folders"
+msgstr "Só é possível adicionar arquivos ao Share Hub, não pastas"
+
+#: gui/src/sharehub.rs
+msgid "Remove from Share Hub"
+msgstr "Remover do Share Hub"
+
+#: gui/src/sharehub.rs
+msgid "Remove from this list"
+msgstr "Remover desta lista"
+
+#: gui/src/sharehub.rs
+msgid "Save"
+msgstr "Salvar"
+
+#: gui/src/sharehub.rs
+msgid "Saving to Downloads/SmartConnect…"
+msgstr "Salvando em Downloads/SmartConnect…"
+
+#: gui/src/sharehub.rs
+msgid "Share Hub: the request failed"
+msgstr "Share Hub: o pedido falhou"
+
+#: gui/src/sharehub.rs
+msgid "The phone isn't connected. The hub is shown as last seen."
+msgstr "O celular não está conectado. O hub aparece como foi visto pela última vez."
+
+#: gui/src/sharehub.rs
+msgid "The request failed."
+msgstr "O pedido falhou."
+
+#: gui/src/sharehub.rs
+msgid "Unexpected reply from smartconnectd: {e}"
+msgstr "Resposta inesperada do smartconnectd: {e}"
+
+#: gui/src/tray.rs gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Connect"
+msgstr "Conectar"
+
+#: gui/src/tray.rs
+msgid "Daemon not running"
+msgstr "Serviço parado"
+
+#: gui/src/tray.rs gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Disconnect"
+msgstr "Desconectar"
+
+#: gui/src/tray.rs
+msgid "Hide Window"
+msgstr "Ocultar janela"
+
+#: gui/src/tray.rs
+msgid "Phone connected"
+msgstr "Celular conectado"
+
+#: gui/src/tray.rs
+msgid "Phone disconnected"
+msgstr "Celular desconectado"
+
+#: gui/src/tray.rs
+msgid "Quit"
+msgstr "Sair"
+
+#: gui/src/tray.rs
+msgid "Show Window"
+msgstr "Mostrar janela"
+
+#: gui/src/webcam.rs
+msgid "Setup was cancelled or did not finish."
+msgstr "A configuração foi cancelada ou não terminou."
+
+#: gui/src/window.rs
+msgid "1 app shows no desktop popups"
+msgid_plural "{n} apps show no desktop popups"
+msgstr[0] "1 app não mostra avisos na área de trabalho"
+msgstr[1] "{n} apps não mostram avisos na área de trabalho"
+
+#: gui/src/window.rs
+msgid "1 notification"
+msgid_plural "{n} notifications"
+msgstr[0] "1 notificação"
+msgstr[1] "{n} notificações"
+
+#: gui/src/window.rs
+msgid "Apps"
+msgstr "Apps"
+
+#: gui/src/window.rs
+msgid "Battery: {b}%, charging"
+msgstr "Bateria: {b}%, carregando"
+
+#: gui/src/window.rs
+msgid "Clear all"
+msgstr "Limpar tudo"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Connected over Wi-Fi"
+msgstr "Conectado por Wi-Fi"
+
+#: gui/src/window.rs
+msgid "Could not change the login setting: {e}"
+msgstr "Não foi possível alterar a configuração de início de sessão: {e}"
+
+#: gui/src/window.rs
+msgid "Could not start smartconnectd (worker thread failed)"
+msgstr "Não foi possível iniciar o smartconnectd (falha na thread de trabalho)"
+
+#: gui/src/window.rs
+msgid "Could not start smartconnectd. Is it installed? Run it in a terminal, or check `journalctl --user -u smartconnectd`."
+msgstr "Não foi possível iniciar o smartconnectd. Ele está instalado? Execute-o em um terminal ou consulte `journalctl --user -u smartconnectd`."
+
+#: gui/src/window.rs
+msgid "Couldn't connect: {why}"
+msgstr "Não foi possível conectar: {why}"
+
+#: gui/src/window.rs
+msgid "Couldn't disconnect: {why}"
+msgstr "Não foi possível desconectar: {why}"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Disconnected"
+msgstr "Desconectado"
+
+#: gui/src/window.rs
+msgid "Disconnected · {t}"
+msgstr "Desconectado · {t}"
+
+#: gui/src/window.rs
+msgid "Dismiss"
+msgstr "Dispensar"
+
+#: gui/src/window.rs
+msgid "Display"
+msgstr "Tela"
+
+#: gui/src/window.rs
+msgid "Done"
+msgstr "Concluído"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Excellent"
+msgstr "Excelente"
+
+#: gui/src/window.rs
+msgid "Failed"
+msgstr "Falhou"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Fair"
+msgstr "Razoável"
+
+#: gui/src/window.rs
+msgid "Files"
+msgstr "Arquivos"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Good"
+msgstr "Bom"
+
+#: gui/src/window.rs
+msgid "Last known · "
+msgstr "Último estado · "
+
+#: gui/src/window.rs
+msgid "Launch Smart Connect in the background (tray only) when you log in"
+msgstr "Abre o Smart Connect em segundo plano (só na bandeja) quando você inicia a sessão"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Mirror screen"
+msgstr "Espelhar tela"
+
+#: gui/src/window.rs
+msgid "Mirroring opens in its own window"
+msgstr "O espelhamento abre em uma janela própria"
+
+#: gui/src/window.rs
+msgid "More actions"
+msgstr "Mais ações"
+
+#: gui/src/window.rs
+msgid "Mute"
+msgstr "Silenciar"
+
+#: gui/src/window.rs
+msgid "Mute {app}"
+msgstr "Silenciar {app}"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Muted apps"
+msgstr "Apps silenciados"
+
+#: gui/src/window.rs
+msgid "Muted · more actions"
+msgstr "Silenciado · mais ações"
+
+#: gui/src/window.rs
+msgid "New code"
+msgstr "Novo código"
+
+#: gui/src/window.rs
+msgid "NixOS loads kernel modules from the system configuration: enable the v4l2loopback module there (see docs/nixos.md) and rebuild."
+msgstr "O NixOS carrega os módulos do kernel pela configuração do sistema: ative nela o módulo v4l2loopback (veja docs/nixos.md) e reconstrua o sistema."
+
+#: gui/src/window.rs
+msgid "No Notifications"
+msgstr "Nenhuma notificação"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "No phone paired"
+msgstr "Nenhum celular pareado"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "None"
+msgstr "Nenhum"
+
+#: gui/src/window.rs
+msgid "Not connected yet"
+msgstr "Ainda não conectado"
+
+#: gui/src/window.rs
+msgid "Not visible in Chrome, Zoom or Teams yet"
+msgstr "Ainda não aparece no Chrome, Zoom ou Teams"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Notifications"
+msgstr "Notificações"
+
+#: gui/src/window.rs
+msgid "Notifications from the phone show up here while it is connected."
+msgstr "As notificações do celular aparecem aqui enquanto ele está conectado."
+
+#: gui/src/window.rs
+msgid "On"
+msgstr "Ligado"
+
+#: gui/src/window.rs
+msgid "Open Smart Connect on your phone"
+msgstr "Abra o Smart Connect no celular"
+
+#: gui/src/window.rs
+msgid "Open notifications ›"
+msgstr "Abrir notificações ›"
+
+#: gui/src/window.rs src/notifications.rs
+msgid "Open on phone"
+msgstr "Abrir no celular"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Pair a new phone"
+msgstr "Parear um novo celular"
+
+#: gui/src/window.rs
+msgid "Pair a phone"
+msgstr "Parear um celular"
+
+#: gui/src/window.rs
+msgid "Pair new phone…"
+msgstr "Parear novo celular…"
+
+#: gui/src/window.rs
+msgid "Pair your Motorola phone with Smart Connect to get started"
+msgstr "Pareie seu celular Motorola com o Smart Connect para começar"
+
+#: gui/src/window.rs
+msgid "Phone camera"
+msgstr "Câmera do celular"
+
+#: gui/src/window.rs
+msgid "Phone camera set up. Stop and start the webcam once, then pick “Phone Camera” in your app."
+msgstr "Câmera do celular configurada. Pare e inicie a webcam uma vez e depois escolha “Phone Camera” no seu app."
+
+#: gui/src/window.rs
+msgid "Phone camera setup"
+msgstr "Configuração da câmera do celular"
+
+#: gui/src/window.rs
+msgid "Point the camera at this code"
+msgstr "Aponte a câmera para este código"
+
+#: gui/src/window.rs
+msgid "Preferences"
+msgstr "Preferências"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml src/notifications.rs
+msgid "Reply…"
+msgstr "Responder…"
+
+#: gui/src/window.rs
+msgid "Requesting a pairing code…"
+msgstr "Solicitando um código de pareamento…"
+
+#: gui/src/window.rs
+msgid "Saving…"
+msgstr "Salvando…"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Send reply"
+msgstr "Enviar resposta"
+
+#: gui/src/window.rs
+msgid "Set up…"
+msgstr "Configurar…"
+
+#: gui/src/window.rs
+msgid "Shared mouse and keyboard, duplicate display or extend display"
+msgstr "Mouse e teclado compartilhados, duplicar a tela ou estender a tela"
+
+#: gui/src/window.rs
+msgid "Smart Connect service isn't running"
+msgstr "O serviço Smart Connect não está em execução"
+
+#: gui/src/window.rs
+msgid "Smart Connect will no longer start at login"
+msgstr "O Smart Connect não vai mais abrir ao iniciar a sessão"
+
+#: gui/src/window.rs
+msgid "Smart Connect will start at login"
+msgstr "O Smart Connect vai abrir ao iniciar a sessão"
+
+#: gui/src/window.rs
+msgid "Start at login"
+msgstr "Abrir ao iniciar a sessão"
+
+#: gui/src/window.rs
+msgid "Start it to reach your phone. This window reconnects on its own once it is up."
+msgstr "Inicie-o para acessar o celular. Esta janela se reconecta sozinha assim que ele estiver ativo."
+
+#: gui/src/window.rs
+msgid "Start service"
+msgstr "Iniciar serviço"
+
+#: gui/src/window.rs
+msgid "Starting smartconnectd…"
+msgstr "Iniciando o smartconnectd…"
+
+#: gui/src/window.rs
+msgid "Starting the Smart Connect service…"
+msgstr "Iniciando o serviço Smart Connect…"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Stop mirroring"
+msgstr "Parar espelhamento"
+
+#: gui/src/window.rs
+msgid "Tap + and choose “Scan QR code”"
+msgstr "Toque em + e escolha “Escanear código QR”"
+
+#: gui/src/window.rs
+msgid "The setup thread failed."
+msgstr "A thread de configuração falhou."
+
+#: gui/src/window.rs
+msgid "Those apps only list cameras that are real devices. Set up a virtual camera once, with your password, and the phone's camera shows up in all of them."
+msgstr "Esses apps só listam câmeras que são dispositivos reais. Configure uma câmera virtual uma única vez, com sua senha, e a câmera do celular aparece em todos eles."
+
+#: gui/src/window.rs
+msgid "Today"
+msgstr "Hoje"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Settings.qml
+msgid "Unmute"
+msgstr "Reativar"
+
+#: gui/src/window.rs
+msgid "Unmute {app}"
+msgstr "Reativar {app}"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Very weak"
+msgstr "Muito fraco"
+
+#: gui/src/window.rs
+msgid "Waiting for permission…"
+msgstr "Aguardando permissão…"
+
+#: gui/src/window.rs
+msgid "Waiting for phone…"
+msgstr "Aguardando o celular…"
+
+#: gui/src/window.rs
+msgid "Waiting for phone… the phone connects automatically once pairing finishes."
+msgstr "Aguardando o celular… ele se conecta automaticamente quando o pareamento terminar."
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Weak"
+msgstr "Fraco"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "Working…"
+msgstr "Processando…"
+
+#: gui/src/window.rs
+msgid "Your phone"
+msgstr "Seu celular"
+
+#: gui/src/window.rs
+msgid "command thread failed"
+msgstr "falha na thread de comando"
+
+#: gui/src/window.rs
+msgid "mirror thread failed"
+msgstr "falha na thread de espelhamento"
+
+#: gui/src/window.rs
+msgid "no reason given"
+msgstr "nenhum motivo informado"
+
+#: gui/src/window.rs
+msgid "the request failed"
+msgstr "o pedido falhou"
+
+#: gui/src/window.rs noctalia-plugin/smart-connect/Panel.qml
+msgid "this app"
+msgstr "este app"
+
+#: gui/src/window.rs
+msgid "unknown"
+msgstr "desconhecido"
+
+#: gui/src/window.rs
+msgid "{name} muted: no more desktop popups from it"
+msgstr "{name} silenciado: sem mais avisos dele na área de trabalho"
+
+#: gui/src/window.rs
+msgid "{name} unmuted"
+msgstr "{name} reativado"
+
+#: gui/src/window.rs
+msgid "{pre}Battery: unknown"
+msgstr "{pre}Bateria: desconhecida"
+
+#: gui/src/window.rs
+msgid "{pre}Battery: {b}%"
+msgstr "{pre}Bateria: {b}%"
+
+#: gui/src/window.rs
+msgid "{pre}Bluetooth: off"
+msgstr "{pre}Bluetooth: desligado"
+
+#: gui/src/window.rs
+msgid "{pre}Bluetooth: on"
+msgstr "{pre}Bluetooth: ligado"
+
+#: gui/src/window.rs
+msgid "{pre}Mobile signal: {signal}"
+msgstr "{pre}Sinal móvel: {signal}"
+
+#: gui/src/window.rs
+msgid "{pre}Wi-Fi: off"
+msgstr "{pre}Wi-Fi: desligado"
+
+#: gui/src/window.rs
+msgid "{pre}Wi-Fi: on"
+msgstr "{pre}Wi-Fi: ligado"
+
+#: i18n/src/messages.rs
+msgid "Bluetooth did not answer in time"
+msgstr "O Bluetooth não respondeu a tempo"
+
+#: i18n/src/messages.rs
+msgid "Bluetooth is not available ({error}); is bluetoothd running?"
+msgstr "O Bluetooth não está disponível ({error}); o bluetoothd está em execução?"
+
+#: i18n/src/messages.rs
+msgid "Bluetooth is off on this PC"
+msgstr "O Bluetooth está desligado neste PC"
+
+#: i18n/src/messages.rs
+msgid "Connection interrupted, waiting for the phone…"
+msgstr "Conexão interrompida, aguardando o celular…"
+
+#: i18n/src/messages.rs
+msgid "Could not connect the phone's audio: {error}"
+msgstr "Não foi possível conectar o áudio do celular: {error}"
+
+#: i18n/src/messages.rs
+msgid "Could not disconnect the phone's audio: {error}"
+msgstr "Não foi possível desconectar o áudio do celular: {error}"
+
+#: i18n/src/messages.rs
+msgid "Could not start Cross Control: {bin} (not installed or not on PATH?)"
+msgstr "Não foi possível iniciar o Cross Control: {bin} (não instalado ou fora do PATH?)"
+
+#: i18n/src/messages.rs
+msgid "Could not start viewer: {bin} (not installed or not on PATH? See the plugin settings)"
+msgstr "Não foi possível iniciar o visualizador: {bin} (não instalado ou fora do PATH? Veja as configurações do plugin)"
+
+#: i18n/src/messages.rs
+msgid "Cross Control stopped (exit {code})"
+msgstr "O Cross Control parou (código {code})"
+
+#: i18n/src/messages.rs
+msgid "Cross Control stopped (exit {code}): {error}"
+msgstr "O Cross Control parou (código {code}): {error}"
+
+#: i18n/src/messages.rs
+msgid "GNOME Shell only has a lock screen when GDM is the display manager, and this session wasn't started by GDM."
+msgstr "O GNOME Shell só tem tela de bloqueio quando o GDM é o gerenciador de login, e esta sessão não foi iniciada pelo GDM."
+
+#: i18n/src/messages.rs
+msgid "GStreamer element {element} is missing (gst-plugins-base/good)"
+msgstr "Falta o elemento {element} do GStreamer (gst-plugins-base/good)"
+
+#: i18n/src/messages.rs
+msgid "Invalid audio output"
+msgstr "Saída de áudio inválida"
+
+#: i18n/src/messages.rs
+msgid "KWin did not start the screencast within 5 s"
+msgstr "O KWin não iniciou a captura de tela em 5 s"
+
+#: i18n/src/messages.rs
+msgid "KWin refused the screencast: {error}"
+msgstr "O KWin recusou a captura de tela: {error}"
+
+#: i18n/src/messages.rs
+msgid "Last session failed: {error}"
+msgstr "A última sessão falhou: {error}"
+
+#: i18n/src/messages.rs
+msgid "Last session: {reason}"
+msgstr "Última sessão: {reason}"
+
+#: i18n/src/messages.rs
+msgid "Mirroring stopped (exit {code})"
+msgstr "O espelhamento parou (código {code})"
+
+#: i18n/src/messages.rs
+msgid "Mirroring stopped (exit {code}): {error}"
+msgstr "O espelhamento parou (código {code}): {error}"
+
+#: i18n/src/messages.rs
+msgid "No on-screen keyboard found: install wvkbd (e.g. `yay -S wvkbd`) or set SMARTCONNECT_OSK."
+msgstr "Nenhum teclado na tela encontrado: instale o wvkbd (por exemplo, `yay -S wvkbd`) ou defina SMARTCONNECT_OSK."
+
+#: i18n/src/messages.rs
+msgid "No paired phone with Bluetooth audio found: pair the phone with this PC in the system's Bluetooth settings"
+msgstr "Nenhum celular pareado com áudio Bluetooth encontrado: pareie o celular com este PC nas configurações de Bluetooth do sistema"
+
+#: i18n/src/messages.rs
+msgid "No screen locker reacted to logind's Lock signal. Pass --lock-command to smartconnectd, or have your idle daemon lock on it."
+msgstr "Nenhum bloqueador de tela reagiu ao sinal Lock do logind. Passe --lock-command ao smartconnectd ou faça seu serviço de inatividade bloquear com esse sinal."
+
+#: i18n/src/messages.rs
+msgid "Phone files: cleared a stale mount at {dir} (its helper had stopped)"
+msgstr "Arquivos do celular: uma montagem inativa em {dir} foi removida (o programa auxiliar havia parado)"
+
+#: i18n/src/messages.rs
+msgid "Phone files: could not open {dir} (xdg-open exit {code})"
+msgstr "Arquivos do celular: não foi possível abrir {dir} (código {code} do xdg-open)"
+
+#: i18n/src/messages.rs
+msgid "Phone files: mount failed (exit {code})"
+msgstr "Arquivos do celular: falha ao montar (código {code})"
+
+#: i18n/src/messages.rs
+msgid "Phone files: mount failed (exit {code}): {error}"
+msgstr "Arquivos do celular: falha ao montar (código {code}): {error}"
+
+#: i18n/src/messages.rs
+msgid "Phone files: the phone is offline; the mount reconnects when it is back"
+msgstr "Arquivos do celular: o celular está offline; a montagem se reconecta quando ele voltar"
+
+#: i18n/src/messages.rs
+msgid "Phone files: the phone's storage isn't responding, try again in a moment"
+msgstr "Arquivos do celular: o armazenamento do celular não está respondendo, tente de novo em instantes"
+
+#: i18n/src/messages.rs
+msgid "Running (started outside Smart Connect)"
+msgstr "Em execução (iniciado fora do Smart Connect)"
+
+#: i18n/src/messages.rs
+msgid "ScreenCast.Start (picker cancelled?)"
+msgstr "ScreenCast.Start (seleção cancelada?)"
+
+#: i18n/src/messages.rs
+msgid "Several paired devices could be the phone: {names}"
+msgstr "Vários dispositivos pareados podem ser o celular: {names}"
+
+#: i18n/src/messages.rs
+msgid "Streaming"
+msgstr "Transmitindo"
+
+#: i18n/src/messages.rs
+msgid "Streaming {what}"
+msgstr "Transmitindo {what}"
+
+#: i18n/src/messages.rs
+msgid "That audio output is no longer available"
+msgstr "Essa saída de áudio não está mais disponível"
+
+#: i18n/src/messages.rs
+msgid "The phone display did not stop; try again"
+msgstr "A tela do celular não parou; tente de novo"
+
+#: i18n/src/messages.rs
+msgid "The phone's audio is connected to this PC"
+msgstr "O áudio do celular está conectado a este PC"
+
+#: i18n/src/messages.rs
+msgid "The phone's audio is not connected"
+msgstr "O áudio do celular não está conectado"
+
+#: i18n/src/messages.rs
+msgid "This PC has no Bluetooth adapter"
+msgstr "Este PC não tem adaptador Bluetooth"
+
+#: i18n/src/messages.rs
+msgid "This audio backend does not support switching outputs"
+msgstr "Este sistema de áudio não permite trocar de saída"
+
+#: i18n/src/messages.rs
+msgid "a host is already running ({path})"
+msgstr "já existe um serviço de streaming em execução ({path})"
+
+#: i18n/src/messages.rs
+msgid "added {n} file(s) to Share Hub"
+msgstr "{n} arquivo(s) adicionado(s) ao Share Hub"
+
+#: i18n/src/messages.rs
+msgid "already connected"
+msgstr "já conectado"
+
+#: i18n/src/messages.rs
+msgid "binding the NFS-over-TLS listener on port {port}"
+msgstr "abrindo a porta {port} do servidor NFS sobre TLS"
+
+#: i18n/src/messages.rs
+msgid "connecting to the daemon at {path} (is smartconnectd running?)"
+msgstr "conectando ao serviço em {path} (o smartconnectd está em execução?)"
+
+#: i18n/src/messages.rs
+msgid "connecting to the phone's NFS server timed out"
+msgstr "a conexão com o servidor NFS do celular expirou"
+
+#: i18n/src/messages.rs
+msgid "could not start the stream"
+msgstr "não foi possível iniciar a transmissão"
+
+#: i18n/src/messages.rs
+msgid "daemon went away"
+msgstr "o serviço parou"
+
+#: i18n/src/messages.rs
+msgid "disconnected"
+msgstr "desconectado"
+
+#: i18n/src/messages.rs
+msgid "empty reply"
+msgstr "resposta vazia"
+
+#: i18n/src/messages.rs
+msgid "invite sent over Wi-Fi; the phone should connect in a moment"
+msgstr "convite enviado por Wi-Fi; o celular deve se conectar em instantes"
+
+#: i18n/src/messages.rs
+msgid "is smartconnectd running?"
+msgstr "o smartconnectd está em execução?"
+
+#: i18n/src/messages.rs
+msgid "is smartconnectd running? ({path})"
+msgstr "o smartconnectd está em execução? ({path})"
+
+#: i18n/src/messages.rs
+msgid "mounting at {dir}"
+msgstr "montando em {dir}"
+
+#: i18n/src/messages.rs
+msgid "mounting the phone's NFS export over TLS"
+msgstr "montando por TLS a exportação NFS do celular"
+
+#: i18n/src/messages.rs
+msgid "no audio within 2 s"
+msgstr "nenhum áudio em 2 s"
+
+#: i18n/src/messages.rs
+msgid "no enabled monitor to mirror"
+msgstr "nenhum monitor ativo para espelhar"
+
+#: i18n/src/messages.rs
+msgid "no enabled output to capture"
+msgstr "nenhuma saída ativa para capturar"
+
+#: i18n/src/messages.rs
+msgid "no enabled output to mirror"
+msgstr "nenhuma saída ativa para espelhar"
+
+#: i18n/src/messages.rs
+msgid "no files given"
+msgstr "nenhum arquivo informado"
+
+#: i18n/src/messages.rs
+msgid "no such item in the hub"
+msgstr "esse item não existe no hub"
+
+#: i18n/src/messages.rs
+msgid "no such phone item in the hub"
+msgstr "esse item do celular não existe no hub"
+
+#: i18n/src/messages.rs
+msgid "no such session"
+msgstr "essa sessão não existe"
+
+#: i18n/src/messages.rs
+msgid "not connected"
+msgstr "não conectado"
+
+#: i18n/src/messages.rs
+msgid "offered {n} file(s) to the phone"
+msgstr "{n} arquivo(s) oferecido(s) ao celular"
+
+#: i18n/src/messages.rs
+msgid "opening the default PC microphone"
+msgstr "abrindo o microfone padrão do PC"
+
+#: i18n/src/messages.rs
+msgid "phone not connected"
+msgstr "celular não conectado"
+
+#: i18n/src/messages.rs
+msgid "refused by the phone"
+msgstr "recusada pelo celular"
+
+#: i18n/src/messages.rs
+msgid "removed"
+msgstr "removido"
+
+#: i18n/src/messages.rs
+msgid "reply sent"
+msgstr "resposta enviada"
+
+#: i18n/src/messages.rs
+msgid "requested"
+msgstr "solicitado"
+
+#: i18n/src/messages.rs
+msgid "saving to {path}"
+msgstr "salvando em {path}"
+
+#: i18n/src/messages.rs
+msgid "scan this QR in Smart Connect"
+msgstr "escaneie este QR no Smart Connect"
+
+#: i18n/src/messages.rs
+msgid "sharing the hub folder stopped ({status}); is a PC folder already shared with the phone? Only one share can run at a time"
+msgstr "o compartilhamento da pasta do hub parou ({status}); já há uma pasta do PC compartilhada com o celular? Só um compartilhamento funciona por vez"
+
+#: i18n/src/messages.rs
+msgid "smartconnectd closed the control socket"
+msgstr "o smartconnectd fechou o socket de controle"
+
+#: i18n/src/messages.rs noctalia-plugin/smart-connect/Panel.qml noctalia-plugin/smart-connect/Settings.qml
+msgid "smartconnectd is not running"
+msgstr "o smartconnectd não está em execução"
+
+#: i18n/src/messages.rs
+msgid "the FUSE session at {dir} ended"
+msgstr "a sessão FUSE em {dir} terminou"
+
+#: i18n/src/messages.rs
+msgid "the File Station handshake with the phone failed"
+msgstr "a negociação do File Station com o celular falhou"
+
+#: i18n/src/messages.rs
+msgid "the daemon closed the control connection"
+msgstr "o serviço encerrou a conexão de controle"
+
+#: i18n/src/messages.rs
+msgid "the phone did not answer in time (is its Bluetooth on and in range?)"
+msgstr "o celular não respondeu a tempo (o Bluetooth dele está ligado e ao alcance?)"
+
+#: i18n/src/messages.rs
+msgid "the phone did not reply to the File Station handshake in time"
+msgstr "o celular não respondeu a tempo à negociação do File Station"
+
+#: i18n/src/messages.rs
+msgid "the phone did not send its app list (svc 17) within 15 s"
+msgstr "o celular não enviou a lista de apps (svc 17) em 15 s"
+
+#: i18n/src/messages.rs
+msgid "the phone isn't reachable over Wi-Fi"
+msgstr "o celular não está acessível por Wi-Fi"
+
+#: i18n/src/messages.rs
+msgid "the phone reports an ICE failure"
+msgstr "o celular informou uma falha de ICE"
+
+#: i18n/src/messages.rs
+msgid "the phone stopped screen sharing"
+msgstr "o celular parou o compartilhamento de tela"
+
+#: i18n/src/messages.rs
+msgid "the phone's Bluetooth device disappeared"
+msgstr "o dispositivo Bluetooth do celular desapareceu"
+
+#: i18n/src/messages.rs
+msgid "the phone's Smart Connect app is in the background"
+msgstr "o app Smart Connect do celular está em segundo plano"
+
+#: i18n/src/messages.rs
+msgid "the phone's offer has no H.264"
+msgstr "a oferta do celular não tem H.264"
+
+#: i18n/src/messages.rs
+msgid "the transfer holds no image"
+msgstr "a transferência não contém nenhuma imagem"
+
+#: i18n/src/messages.rs
+msgid "unmounted: {reason}"
+msgstr "desmontado: {reason}"
+
+#: i18n/src/messages.rs
+msgid "{path} is not a regular file"
+msgstr "{path} não é um arquivo comum"
+
+#: i18n/src/messages.rs
+msgid "{reason} and Bluetooth wake is off (--no-ble-wake): open Smart Connect on the phone"
+msgstr "{reason} e a ativação por Bluetooth está desligada (--no-ble-wake): abra o Smart Connect no celular"
+
+#: i18n/src/messages.rs
+msgid "{reason}, and Bluetooth didn't reach it ({error}): open Smart Connect on the phone"
+msgstr "{reason}, e o Bluetooth não o alcançou ({error}): abra o Smart Connect no celular"
+
+#: mirror/src/views.rs
+msgid "Mobile desktop — Smart Connect"
+msgstr "Desktop móvel — Smart Connect"
+
+#: mirror/src/views.rs
+msgid "Phone — Smart Connect"
+msgstr "Celular — Smart Connect"
+
+#: mirror/src/views.rs
+msgid "Virtual phone — Smart Connect"
+msgstr "Celular virtual — Smart Connect"
+
+#: mirror/src/winicon.rs
+msgid "A phone app or screen shown by Smart Connect"
+msgstr "Um app ou tela do celular exibido pelo Smart Connect"
+
+#: noctalia-plugin/smart-connect/BarWidget.qml
+msgid "Smart Connect: daemon not running"
+msgstr "Smart Connect: serviço parado"
+
+#: noctalia-plugin/smart-connect/BarWidget.qml
+msgid "Smart Connect: no phone paired"
+msgstr "Smart Connect: nenhum celular pareado"
+
+#: noctalia-plugin/smart-connect/BarWidget.qml noctalia-plugin/smart-connect/Services/SmartConnect.qml
+msgid "{name} connected"
+msgstr "{name} conectado"
+
+#: noctalia-plugin/smart-connect/BarWidget.qml
+msgid "{name} disconnected"
+msgstr "{name} desconectado"
+
+#: noctalia-plugin/smart-connect/ControlCenterWidget.qml
+msgid "Smart Connect: disconnected"
+msgstr "Smart Connect: desconectado"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Battery"
+msgstr "Bateria"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Bottom edge"
+msgstr "Borda inferior"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Close the phone-screen window"
+msgstr "Fechar a janela da tela do celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Disconnect the phone (it stays paired)"
+msgstr "Desconectar o celular (ele continua pareado)"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Duplicate: this PC's screen on the phone. Click for Extend (more options in Settings)."
+msgstr "Duplicar: a tela deste PC no celular. Clique para Estender (mais opções nas Configurações)."
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Extend: the phone is a second monitor. Click for Duplicate (more options in Settings)."
+msgstr "Estender: o celular é um segundo monitor. Clique para Duplicar (mais opções nas Configurações)."
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Give the mouse and keyboard back to this PC"
+msgstr "Devolver o mouse e o teclado a este PC"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Left edge"
+msgstr "Borda esquerda"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Mobile signal"
+msgstr "Sinal móvel"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Mount the phone's storage as a folder at {dir}"
+msgstr "Montar o armazenamento do celular como uma pasta em {dir}"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Mounting the phone's storage…"
+msgstr "Montando o armazenamento do celular…"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Move the mouse past the bottom edge to control the phone"
+msgstr "Mova o mouse além da borda inferior para controlar o celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Move the mouse past the left edge to control the phone"
+msgstr "Mova o mouse além da borda esquerda para controlar o celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Move the mouse past the right edge to control the phone"
+msgstr "Mova o mouse além da borda direita para controlar o celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Move the mouse past the top edge to control the phone"
+msgstr "Mova o mouse além da borda superior para controlar o celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Mute {app}: no desktop popups from it"
+msgstr "Silenciar {app}: sem avisos dele na área de trabalho"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Open the mounted folder in your file manager"
+msgstr "Abrir a pasta montada no gerenciador de arquivos"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Phone Wi-Fi"
+msgstr "Wi-Fi do celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml noctalia-plugin/smart-connect/Settings.qml
+msgid "Phone files"
+msgstr "Arquivos do celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Phone → this PC"
+msgstr "Celular → este PC"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Reconnect to the phone"
+msgstr "Reconectar ao celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Right edge"
+msgstr "Borda direita"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Scan with Smart Connect on the phone (+ → Scan QR code)"
+msgstr "Escaneie com o Smart Connect no celular (+ → Escanear código QR)"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Screen edge that leads to the phone (click to change)"
+msgstr "Borda da tela que leva ao celular (clique para mudar)"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Show the phone's screen in a window here"
+msgstr "Mostrar a tela do celular em uma janela aqui"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Start the daemon, then this panel connects automatically."
+msgstr "Inicie o serviço e este painel se conecta automaticamente."
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Stop Cross Control"
+msgstr "Parar o Cross Control"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Stop phone display"
+msgstr "Parar a tela do celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Stop showing this PC's screen on the phone"
+msgstr "Parar de mostrar a tela deste PC no celular"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Top edge"
+msgstr "Borda superior"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Unmount files"
+msgstr "Desmontar arquivos"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Unmount the phone's storage ({dir})"
+msgstr "Desmontar o armazenamento do celular ({dir})"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Unread messages"
+msgstr "Mensagens não lidas"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Use the QR button to pair"
+msgstr "Use o botão de QR para parear"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Use the phone as a second monitor"
+msgstr "Usar o celular como segundo monitor"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "Wi-Fi or Bluetooth"
+msgstr "Wi-Fi ou Bluetooth"
+
+#: noctalia-plugin/smart-connect/Panel.qml
+msgid "{app} is muted: no desktop popups. Click to unmute"
+msgstr "{app} está silenciado: sem avisos na área de trabalho. Clique para reativar"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Extend: size of text and windows on the phone; bigger means less room"
+msgstr "Estender: tamanho do texto e das janelas no celular; maior significa menos espaço"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Extend: the phone is a second monitor. Duplicate: this PC's screen on the phone."
+msgstr "Estender: o celular é um segundo monitor. Duplicar: a tela deste PC no celular."
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Hide bar icon while disconnected"
+msgstr "Ocultar o ícone da barra quando desconectado"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Mount folder"
+msgstr "Pasta de montagem"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Mount the phone's storage as a folder (from the panel's Phone files tile)."
+msgstr "Monta o armazenamento do celular como uma pasta (pelo bloco Arquivos do celular do painel)."
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Native fills the phone's screen; default is what the phone asks for (usually 1920×1080). A custom size can be set in the GTK app."
+msgstr "A nativa preenche a tela do celular; a padrão é a que o celular pede (normalmente 1920×1080). Um tamanho personalizado pode ser definido no app GTK."
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "No muted apps"
+msgstr "Nenhum app silenciado"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Only show the phone in the bar while it is connected"
+msgstr "Mostrar o celular na barra só enquanto ele está conectado"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Phone apps whose notifications don't pop up on this PC. Mute one with the bell next to its notification in the panel."
+msgstr "Apps do celular cujas notificações não aparecem na área de trabalho deste PC. Silencie um app com o sino ao lado da notificação dele no painel."
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Phone files helper"
+msgstr "Programa de arquivos do celular"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Phone-as-display helper"
+msgstr "Programa do celular como tela"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Screen mirroring viewer"
+msgstr "Visualizador do espelhamento de tela"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Show this PC's screen on the phone. Shared with the GTK app and used when the phone starts it."
+msgstr "Mostra a tela deste PC no celular. Compartilhado com o app GTK e usado quando o celular inicia."
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "Where the phone's storage is mounted (~ is expanded); defaults to ~/Phone, like the GTK app."
+msgstr "Onde o armazenamento do celular é montado (~ é expandido); o padrão é ~/Phone, como no app GTK."
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "smartconnect-display, looked up on PATH, or a full path to it (~ is expanded)"
+msgstr "smartconnect-display, procurado no PATH, ou o caminho completo dele (~ é expandido)"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "smartconnect-files, looked up on PATH, or a full path to it (~ is expanded)"
+msgstr "smartconnect-files, procurado no PATH, ou o caminho completo dele (~ é expandido)"
+
+#: noctalia-plugin/smart-connect/Settings.qml
+msgid "smartconnect-mirror, looked up on PATH, or a full path to it (~ is expanded)"
+msgstr "smartconnect-mirror, procurado no PATH, ou o caminho completo dele (~ é expandido)"
+
+#: src/main.rs
+msgid "Couldn't send to your phone"
+msgstr "Não foi possível enviar para o celular"
+
+#: src/main.rs
+msgid "Sent to your phone"
+msgstr "Enviado para o celular"
+
+#: src/notifications.rs
+msgid "Failed to send"
+msgstr "Falha ao enviar"
+
+#: src/notifications.rs
+msgid "Reply"
+msgstr "Responder"
+
+#: src/notifications.rs
+msgid "Reply · {app}"
+msgstr "Responder · {app}"
+
+#: src/notifications.rs
+msgid "Sending…"
+msgstr "Enviando…"
+
+#: src/pc_lock.rs
+msgid "Couldn't lock this PC"
+msgstr "Não foi possível bloquear este PC"
+
+#: src/received_files.rs
+msgid "Couldn't receive files from your phone"
+msgstr "Não foi possível receber os arquivos do celular"
+
+#: src/received_files.rs
+msgid "Received from your phone"
+msgstr "Recebido do celular"
+
+#: src/received_files.rs
+msgid "The transfer held no files."
+msgstr "A transferência não tinha nenhum arquivo."
+
+#: src/received_files.rs src/share_hub.rs
+msgid "{name} saved to {dir}"
+msgstr "{name} salvo em {dir}"
+
+#: src/received_files.rs
+msgid "{n} files saved to {dir}: {names}"
+msgstr "{n} arquivos salvos em {dir}: {names}"
+
+#: src/share_hub.rs
+msgid "Couldn't save from your phone"
+msgstr "Não foi possível salvar do celular"
+
+#: src/share_hub.rs
+msgid "Saved from your phone"
+msgstr "Salvo do celular"

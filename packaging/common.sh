@@ -68,3 +68,12 @@ refuse_root() {
     die "run this as your normal user, not as root: it works on your home directory and your systemd user manager. For a system-wide install, build a package (see packaging/README.md)."
   fi
 }
+
+# The names "Send to phone" can have in GNOME Files' Scripts menu, English first.
+NAUTILUS_SCRIPT_NAMES=("Send to phone" "Enviar para o celular")
+nautilus_script_name() {
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    pt*) printf '%s' "${NAUTILUS_SCRIPT_NAMES[1]}" ;;
+    *) printf '%s' "${NAUTILUS_SCRIPT_NAMES[0]}" ;;
+  esac
+}

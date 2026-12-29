@@ -38,6 +38,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::Value;
 
+use smartconnect_i18n::{gettext, tr_msg};
 use crate::mirror::binary;
 use crate::prefs::{self, DisplayPrefs, Prefs};
 
@@ -66,7 +67,7 @@ const NO_AUDIO_FLAG: &str = "--no-audio";
 const BITRATE_FLAG: &str = "--bitrate";
 const FPS_FLAG: &str = "--fps";
 /// Stream quality choices (kbit/s, label), in the order of the row.
-const QUALITIES: [(u32, &str); 4] = [(2000, "Low · 2 Mbit/s"), (4000, "Medium · 4 Mbit/s"), (8000, "High · 8 Mbit/s"), (16000, "Very high · 16 Mbit/s")];
+const QUALITIES: [(u32, &str); 4] = [(2000, mark!("Low · 2 Mbit/s")), (4000, mark!("Medium · 4 Mbit/s")), (8000, mark!("High · 8 Mbit/s")), (16000, mark!("Very high · 16 Mbit/s"))];
 /// Frame rate choices, in the order of the row.
 const FRAME_RATES: [u32; 3] = [15, 30, 60];
 const ROTATE_FLAG: &str = "--follow-rotation";
@@ -290,18 +291,18 @@ impl Opts {
     /// One line for a session this page did not start, e.g. "Extend, native size, 150 %".
     fn summary(&self) -> String {
         let mut s = match self.mode {
-            Mode::Extend => "Extend".to_owned(),
-            Mode::Mirror => "Duplicate".to_owned(),
+            Mode::Extend => tr!("Extend").to_owned(),
+            Mode::Mirror => tr!("Duplicate").to_owned(),
         };
         s += &match self.size {
-            Size::Phone => ", phone's default size".to_owned(),
-            Size::Native => ", native size".to_owned(),
+            Size::Phone => tr!(", phone's default size").to_owned(),
+            Size::Native => tr!(", native size").to_owned(),
             Size::Fixed(w, h) => format!(", {w}×{h}"),
         };
         if self.mode == Mode::Extend {
             s += &format!(", {} %", self.scale);
             if let Some(o) = &self.output {
-                s += &format!(", on {o}");
+                s += &tr!(", on {o}", o);
             }
         }
         if !self.extra.is_empty() {
@@ -454,7 +455,7 @@ fn spawn(bin: &Path, args: &[String], log: &Path) -> Result<Child, String> {
             Ok(())
         });
     }
-    cmd.spawn().map_err(|e| format!("Could not start {}: {e}", bin.display()))
+    cmd.spawn().map_err(|e| tr!("Could not start {bin}: {e}", bin = bin.display(), e))
 }
 
 /// SIGINT: the helper tells the phone to stop, switches an extend output off and exits.
@@ -544,7 +545,7 @@ fn parse_log(text: &str) -> LogState {
             s.error = Some(e.trim().to_owned());
             cause_next = true;
         } else if line.starts_with("phone refused: ") {
-            s.error = Some("the phone refused the session".to_owned());
+            s.error = Some(tr!("the phone refused the session").to_owned());
         } else if let Some(rest) = line.strip_prefix("daemon: ") {
             let msg = serde_json::from_str::<Value>(rest).ok().and_then(|v| v.get("message")?.as_str().map(str::to_owned));
             s.error = Some(format!("smartconnectd: {}", msg.as_deref().unwrap_or(rest)));
@@ -615,17 +616,17 @@ fn outcome(log: &LogState) -> Option<Outcome> {
         return Some(Outcome::Failed(e.clone()));
     }
     if reason.is_some() {
-        return Some(Outcome::Stopped("stopped from this PC".into()));
+        return Some(Outcome::Stopped(tr!("stopped from this PC").into()));
     }
-    log.last.as_ref().map(|l| Outcome::Stopped(format!("ended ({l})")))
+    log.last.as_ref().map(|l| Outcome::Stopped(tr!("ended ({l})", l = tr_msg(l))))
 }
 
 fn friendly(reason: &str) -> String {
     match reason {
-        "the phone stopped screen sharing" => "stopped on the phone".into(),
-        "the phone reports an ICE failure" => "the connection to the phone failed (ICE)".into(),
-        "refused by the phone" => "the phone refused the session".into(),
-        "daemon went away" => "smartconnectd stopped".into(),
+        "the phone stopped screen sharing" => tr!("stopped on the phone").into(),
+        "the phone reports an ICE failure" => tr!("the connection to the phone failed (ICE)").into(),
+        "refused by the phone" => tr!("the phone refused the session").into(),
+        "daemon went away" => tr!("smartconnectd stopped").into(),
         other => other.into(),
     }
 }
@@ -667,7 +668,7 @@ struct Output {
 }
 
 fn parse_outputs(json: &[u8]) -> Result<Outputs, String> {
-    let v: Value = serde_json::from_slice(json).map_err(|e| format!("unexpected output list ({e})"))?;
+    let v: Value = serde_json::from_slice(json).map_err(|e| tr!("unexpected output list ({e})", e))?;
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
     if let Some(e) = v.get("error").and_then(Value::as_str) {
         return Err(e.lines().next().unwrap_or(e).to_owned());
@@ -681,11 +682,11 @@ fn parse_outputs(json: &[u8]) -> Result<Outputs, String> {
                     let name = text(o, "name");
                     let flag = |k: &str| o.get(k).and_then(Value::as_bool).unwrap_or(false);
                     let what = match text(o, "description") {
-                        _ if flag("virtual") => "virtual".to_owned(),
-                        d if d.is_empty() => "monitor".to_owned(),
+                        _ if flag("virtual") => tr!("virtual").to_owned(),
+                        d if d.is_empty() => tr!("monitor").to_owned(),
                         d => d,
                     };
-                    let label = format!("{name} ({what}, {})", if flag("enabled") { "on" } else { "off" });
+                    let label = format!("{name} ({what}, {})", if flag("enabled") { tr!("on") } else { tr!("off") });
                     Output { label, is_virtual: flag("virtual"), is_internal: flag("internal"), name }
                 })
                 .collect()
@@ -700,11 +701,11 @@ fn list_outputs() -> Result<Outputs, String> {
         .arg(LIST_OUTPUTS_FLAG)
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("could not run {BIN} ({e})"))?;
+        .map_err(|e| tr!("could not run {bin} ({e})", bin = BIN, e))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         let first = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("failed").trim().trim_start_matches("Error: ");
-        return Err(format!("{BIN} {LIST_OUTPUTS_FLAG}: {first} (an older {BIN}? reinstall it)"));
+        return Err(tr!("{command}: {error} (an older {bin}? reinstall it)", command = format!("{BIN} {LIST_OUTPUTS_FLAG}"), error = tr_msg(first), bin = BIN));
     }
     parse_outputs(&out.stdout)
 }
@@ -816,14 +817,14 @@ fn hint_row(icon: &str, title: &str) -> adw::ActionRow {
 fn copy_button(text: &'static str, toasts: &adw::ToastOverlay) -> gtk::Button {
     let button = gtk::Button::builder()
         .icon_name("edit-copy-symbolic")
-        .tooltip_text(format!("Copy “{text}”"))
+        .tooltip_text(tr!("Copy “{text}”", text))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
     let toasts = toasts.clone();
     button.connect_clicked(move |b| {
         b.clipboard().set_text(text);
-        toasts.add_toast(adw::Toast::new("Copied to the clipboard"));
+        toasts.add_toast(adw::Toast::new(tr!("Copied to the clipboard")));
     });
     button
 }
@@ -845,7 +846,7 @@ fn spin_row(title: &str, subtitle: &str, (min, max, step): (u32, u32, u32)) -> a
 impl DisplayPage {
     pub fn build(toasts: &adw::ToastOverlay) -> (Rc<Self>, gtk::Widget) {
         let icon = gtk::Image::builder().icon_name("video-display-symbolic").pixel_size(32).build();
-        let title = gtk::Label::builder().label("Phone as display").xalign(0.0).css_classes(["title-4"]).wrap(true).build();
+        let title = gtk::Label::builder().label(tr!("Phone as display")).xalign(0.0).css_classes(["title-4"]).wrap(true).build();
         let status = gtk::Label::builder().xalign(0.0).wrap(true).build();
         let detail = gtk::Label::builder()
             .css_classes(["dim-label"])
@@ -854,10 +855,10 @@ impl DisplayPage {
             .wrap_mode(gtk::pango::WrapMode::WordChar)
             .selectable(true)
             .build();
-        let start = gtk::Button::builder().css_classes(["suggested-action"]).label("Start").valign(gtk::Align::Center).build();
+        let start = gtk::Button::builder().css_classes(["suggested-action"]).label(tr!("Start")).valign(gtk::Align::Center).build();
         let apply = gtk::Button::builder()
-            .label("Apply")
-            .tooltip_text("Restart the session with these settings")
+            .label(tr!("Apply"))
+            .tooltip_text(tr!("Restart the session with these settings"))
             .valign(gtk::Align::Center)
             .visible(false)
             .build();
@@ -867,20 +868,20 @@ impl DisplayPage {
 
         // Setup hints, shown only when something is missing.
         let hints = adw::PreferencesGroup::builder().visible(false).build();
-        let vkms_hint = hint_row("dialog-warning-symbolic", "Extend needs a virtual output");
+        let vkms_hint = hint_row("dialog-warning-symbolic", tr!("Extend needs a virtual output"));
         vkms_hint.set_subtitle(
-            "Run <tt>sudo modprobe vkms</tt> (adds Virtual-1), or plug in an HDMI dummy and choose it under Advanced. \
-             To load vkms at every boot: <tt>echo vkms | sudo tee /etc/modules-load.d/vkms.conf</tt>",
+            tr!("Run <tt>sudo modprobe vkms</tt> (adds Virtual-1), or plug in an HDMI dummy and choose it under Advanced. \
+             To load vkms at every boot: <tt>echo vkms | sudo tee /etc/modules-load.d/vkms.conf</tt>"),
         );
         vkms_hint.add_suffix(&copy_button("sudo modprobe vkms", toasts));
-        let vkms_check = refresh_button("Check again");
+        let vkms_check = refresh_button(tr!("Check again"));
         vkms_hint.add_suffix(&vkms_check);
         let output_hint = hint_row("dialog-warning-symbolic", "");
-        let output_check = refresh_button("Check again");
+        let output_check = refresh_button(tr!("Check again"));
         output_hint.add_suffix(&output_check);
-        let osk_hint = hint_row("input-keyboard-symbolic", "No on-screen keyboard");
+        let osk_hint = hint_row("input-keyboard-symbolic", tr!("No on-screen keyboard"));
         osk_hint.set_subtitle(
-            "The keyboard button on the phone opens wvkbd on the shared screen. Install it, e.g. <tt>yay -S wvkbd</tt>",
+            tr!("The keyboard button on the phone opens wvkbd on the shared screen. Install it, e.g. <tt>yay -S wvkbd</tt>"),
         );
         osk_hint.add_suffix(&copy_button("yay -S wvkbd", toasts));
         for row in [&vkms_hint, &output_hint, &osk_hint] {
@@ -888,58 +889,58 @@ impl DisplayPage {
         }
 
         let mode = adw::ToggleGroup::builder().valign(gtk::Align::Center).homogeneous(true).can_shrink(false).build();
-        mode.add(adw::Toggle::builder().name("extend").label("Extend").tooltip("The phone becomes a second monitor").build());
-        mode.add(adw::Toggle::builder().name("mirror").label("Duplicate").tooltip("Show this PC's screen on the phone").build());
-        let mode_row = adw::ActionRow::builder().title("Mode").build();
+        mode.add(adw::Toggle::builder().name("extend").label(tr!("Extend")).tooltip(tr!("The phone becomes a second monitor")).build());
+        mode.add(adw::Toggle::builder().name("mirror").label(tr!("Duplicate")).tooltip(tr!("Show this PC's screen on the phone")).build());
+        let mode_row = adw::ActionRow::builder().title(tr!("Mode")).build();
         mode_row.add_suffix(&mode);
         let resolution = adw::ComboRow::builder()
-            .title("Resolution")
-            .model(&gtk::StringList::new(&["Phone native", "Phone default", "Custom"]))
+            .title(tr!("Resolution"))
+            .model(&gtk::StringList::new(&[tr!("Phone native"), tr!("Phone default"), tr!("Custom")]))
             .build();
-        let width = spin_row("Width", "Pixels", (prefs::MIN_SIDE, prefs::MAX_SIDE, 8));
-        let height = spin_row("Height", "Pixels", (prefs::MIN_SIDE, prefs::MAX_SIDE, 8));
+        let width = spin_row(tr!("Width"), tr!("Pixels"), (prefs::MIN_SIDE, prefs::MAX_SIDE, 8));
+        let height = spin_row(tr!("Height"), tr!("Pixels"), (prefs::MIN_SIDE, prefs::MAX_SIDE, 8));
         let scale_names: Vec<String> = SCALES.iter().map(|s| format!("{s} %")).collect();
         let scale_refs: Vec<&str> = scale_names.iter().map(String::as_str).collect();
         let scale = adw::ComboRow::builder()
-            .title("Display scale")
-            .subtitle("Size of text and windows on the phone; bigger means less room")
+            .title(tr!("Display scale"))
+            .subtitle(tr!("Size of text and windows on the phone; bigger means less room"))
             .model(&gtk::StringList::new(&scale_refs))
             .build();
         let osk = spin_row(
-            "On-screen keyboard height",
-            "In % of the shared screen, for the keyboard button on the phone",
+            tr!("On-screen keyboard height"),
+            tr!("In % of the shared screen, for the keyboard button on the phone"),
             (prefs::OSK_MIN, prefs::OSK_MAX, 5),
         );
-        let quality_names: Vec<&str> = QUALITIES.iter().map(|(_, l)| *l).collect();
+        let quality_names: Vec<&str> = QUALITIES.iter().map(|(_, l)| gettext(l)).collect();
         let quality = adw::ComboRow::builder()
-            .title("Stream quality")
-            .subtitle("Lower sends less data per frame, which can cut the delay on a busy Wi-Fi")
+            .title(tr!("Stream quality"))
+            .subtitle(tr!("Lower sends less data per frame, which can cut the delay on a busy Wi-Fi"))
             .model(&gtk::StringList::new(&quality_names))
             .build();
-        let fps_names: Vec<String> = FRAME_RATES.iter().map(|f| format!("{f} fps")).collect();
+        let fps_names: Vec<String> = FRAME_RATES.iter().map(|f| tr!("{f} fps", f)).collect();
         let fps_refs: Vec<&str> = fps_names.iter().map(String::as_str).collect();
         let fps = adw::ComboRow::builder()
-            .title("Frame rate")
-            .subtitle("At most this many frames per second; fewer means less to encode and send")
+            .title(tr!("Frame rate"))
+            .subtitle(tr!("At most this many frames per second; fewer means less to encode and send"))
             .model(&gtk::StringList::new(&fps_refs))
             .build();
-        let audio = adw::SwitchRow::builder().title("Send PC audio to the phone").subtitle("Experimental").build();
+        let audio = adw::SwitchRow::builder().title(tr!("Send PC audio to the phone")).subtitle(tr!("Experimental")).build();
         let rotate = adw::SwitchRow::builder()
-            .title("Rotate with the phone")
-            .subtitle("Experimental · Extend: turns the phone's monitor when you turn the phone")
+            .title(tr!("Rotate with the phone"))
+            .subtitle(tr!("Experimental · Extend: turns the phone's monitor when you turn the phone"))
             .build();
-        let advanced = adw::ExpanderRow::builder().title("Advanced").subtitle("Which output to extend onto").build();
-        let output = adw::ComboRow::builder().title("Extend onto").model(&gtk::StringList::new(&[])).build();
-        let output_refresh = refresh_button("List the outputs again");
+        let advanced = adw::ExpanderRow::builder().title(tr!("Advanced")).subtitle(tr!("Which output to extend onto")).build();
+        let output = adw::ComboRow::builder().title(tr!("Extend onto")).model(&gtk::StringList::new(&[])).build();
+        let output_refresh = refresh_button(tr!("List the outputs again"));
         output.add_suffix(&output_refresh);
         advanced.add_row(&output);
 
         // Layout, Experimental and Advanced groups (the phone-as-display card sits above them).
         let layout_group = adw::PreferencesGroup::builder()
-            .title("Display settings")
+            .title(tr!("Display settings"))
             .description(
-                "For Duplicate display and Extend display above. To see the phone's screen on this PC \
-                 instead, use Mirror Screen on the Phone page.",
+                tr!("For Duplicate display and Extend display above. To see the phone's screen on this PC \
+                 instead, use Mirror Screen on the Phone page."),
             )
             .build();
         // The mode is picked with the Cross Control cards above; the row stays for its state.
@@ -956,7 +957,7 @@ impl DisplayPage {
         ] {
             layout_group.add(row);
         }
-        let experimental_group = adw::PreferencesGroup::builder().title("Experimental").build();
+        let experimental_group = adw::PreferencesGroup::builder().title(tr!("Experimental")).build();
         experimental_group.add(&audio);
         experimental_group.add(&rotate);
         let advanced_group = adw::PreferencesGroup::new();
@@ -1256,14 +1257,14 @@ impl DisplayPage {
                         st.pending = None;
                     } else if since.elapsed() > STOP_TIMEOUT {
                         st.pending = None;
-                        toasts.push("The phone display is still running; press Stop again".to_owned());
+                        toasts.push(tr!("The phone display is still running; press Stop again").to_owned());
                     }
                 }
                 Some(Pending::Restarting { since, gone_at }) => {
                     if !pids.is_empty() {
                         if since.elapsed() > STOP_TIMEOUT {
                             st.pending = None;
-                            toasts.push("The old session did not stop, so nothing was restarted".to_owned());
+                            toasts.push(tr!("The old session did not stop, so nothing was restarted").to_owned());
                         }
                     } else if let Some(gone) = gone_at {
                         if gone.elapsed() >= RESTART_GAP {
@@ -1290,14 +1291,14 @@ impl DisplayPage {
                 interrupt(own);
                 st.signalled.push(own);
                 st.pending = Some(Pending::Stopping { since: now });
-                toasts.push(format!("Phone display failed: {}", st.log.error.as_deref().unwrap_or("unknown error")));
+                toasts.push(tr!("Phone display failed: {e}", e = st.log.error.as_deref().map_or_else(|| tr!("unknown error").to_owned(), tr_msg)));
             }
             if let Some(pid) = st.announce.filter(|pid| !pids.contains(pid)) {
                 st.announce = None;
                 if st.log.pid == Some(pid) {
                     match outcome(&st.log) {
-                        Some(Outcome::Stopped(r)) => toasts.push(format!("Phone display: {r}")),
-                        Some(Outcome::Failed(e)) => toasts.push(format!("Phone display failed: {e}")),
+                        Some(Outcome::Stopped(r)) => toasts.push(tr!("Phone display: {r}", r = tr_msg(&r))),
+                        Some(Outcome::Failed(e)) => toasts.push(tr!("Phone display failed: {e}", e = tr_msg(&e))),
                         None => {}
                     }
                 }
@@ -1362,9 +1363,9 @@ impl DisplayPage {
             let saved = st.prefs.display.output.clone();
             let mut choices = vec![String::new()];
             let automatic = match &st.outputs {
-                Some(Ok(o)) if o.spare_output() => "Automatic (first virtual output)",
-                Some(Ok(o)) if !o.can_extend() => "Automatic (not available here)",
-                _ => "Automatic (a new screen for the phone)",
+                Some(Ok(o)) if o.spare_output() => tr!("Automatic (first virtual output)"),
+                Some(Ok(o)) if !o.can_extend() => tr!("Automatic (not available here)"),
+                _ => tr!("Automatic (a new screen for the phone)"),
             };
             let mut labels = vec![automatic.to_owned()];
             if let Some(Ok(outs)) = &st.outputs {
@@ -1375,7 +1376,7 @@ impl DisplayPage {
             }
             if !choices.contains(&saved) {
                 choices.push(saved.clone());
-                labels.push(format!("{saved} (not connected)"));
+                labels.push(tr!("{saved} (not connected)", saved));
             }
             let selected = choices.iter().position(|c| *c == saved).unwrap_or(0);
             if choices == st.output_choices && labels == st.output_labels && self.output.selected() as usize == selected {
@@ -1453,16 +1454,16 @@ impl DisplayPage {
     /// Why the current settings cannot start right now, if they cannot.
     fn blocked(st: &State, opts: &Opts) -> Option<String> {
         if !st.connected {
-            return Some("Connect the phone first".into());
+            return Some(tr!("Connect the phone first").into());
         }
         if opts.mode != Mode::Extend {
             return None;
         }
         let Some(Ok(outputs)) = &st.outputs else { return None };
         match &opts.output {
-            None if outputs.spare_output() && !outputs.has_virtual() => Some("Extend needs a virtual output (see the hint below)".into()),
-            None if !outputs.can_extend() => Some(format!("Extend is not available on {} (see the hint below)", outputs.desktop)),
-            Some(name) if !outputs.list.iter().any(|o| &o.name == name) => Some(format!("{name} is not connected")),
+            None if outputs.spare_output() && !outputs.has_virtual() => Some(tr!("Extend needs a virtual output (see the hint below)").into()),
+            None if !outputs.can_extend() => Some(tr!("Extend is not available on {desktop} (see the hint below)", desktop = outputs.desktop)),
+            Some(name) if !outputs.list.iter().any(|o| &o.name == name) => Some(tr!("{name} is not connected", name)),
             _ => None,
         }
     }
@@ -1481,9 +1482,10 @@ impl DisplayPage {
         }
         let (bin, _) = program();
         let Some(stamp) = helper_stamp() else {
-            self.toast(&format!(
-                "{BIN} was not found next to this app or on PATH (install it with packaging/install.sh, or set {})",
-                crate::mirror::env_var(BIN)
+            self.toast(&tr!(
+                "{bin} was not found next to this app or on PATH (install it with packaging/install.sh, or set {variable})",
+                bin = BIN,
+                variable = crate::mirror::env_var(BIN)
             ));
             return;
         };
@@ -1566,31 +1568,31 @@ impl DisplayPage {
 
         let mut detail_error = false;
         let (status, detail): (String, String) = match (&st.pending, running) {
-            (Some(Pending::Restarting { .. }), _) => ("Restarting…".into(), "Applying the new settings".into()),
-            (Some(Pending::Stopping { .. }), Some(_)) => ("Stopping…".into(), "Telling the phone to stop".into()),
+            (Some(Pending::Restarting { .. }), _) => (tr!("Restarting…").into(), tr!("Applying the new settings").into()),
+            (Some(Pending::Stopping { .. }), Some(_)) => (tr!("Stopping…").into(), tr!("Telling the phone to stop").into()),
             (Some(Pending::Starting { .. }), _) if !logged => {
-                ("Starting…".into(), "Asking the phone to open its display view".into())
+                (tr!("Starting…").into(), tr!("Asking the phone to open its display view").into())
             }
             (_, Some(r)) if logged => {
                 let opts = st.running_opts(r);
                 let target = log.output.clone().or_else(|| opts.output.clone());
                 let (status, mut detail) = if log.stopped.is_some() {
-                    ("Stopping…".to_owned(), String::new())
+                    (tr!("Stopping…").to_owned(), String::new())
                 } else if log.streaming {
                     let size = log.size.map_or(String::new(), |(w, h)| format!(" {w}×{h}"));
                     let what = match (opts.mode, target) {
-                        (Mode::Extend, Some(o)) => format!("Extended onto {o}"),
-                        (Mode::Extend, None) => "Extended onto a virtual output".to_owned(),
-                        (Mode::Mirror, Some(o)) => format!("Showing {o}"),
+                        (Mode::Extend, Some(o)) => tr!("Extended onto {o}", o),
+                        (Mode::Extend, None) => tr!("Extended onto a virtual output").to_owned(),
+                        (Mode::Mirror, Some(o)) => tr!("Showing {o}", o),
                         (Mode::Mirror, None) => String::new(),
                     };
-                    (format!("Streaming{size} to the phone"), what)
+                    (tr!("Streaming{size} to the phone", size), what)
                 } else if log.lost {
-                    ("Connection interrupted".to_owned(), "Waiting for the phone…".to_owned())
+                    (tr!("Connection interrupted").to_owned(), tr!("Waiting for the phone…").to_owned())
                 } else if log.size.is_some() {
-                    ("Connecting…".to_owned(), "The phone answered; starting the stream".to_owned())
+                    (tr!("Connecting…").to_owned(), tr!("The phone answered; starting the stream").to_owned())
                 } else {
-                    ("Waiting for the phone…".to_owned(), "Smart Connect on the phone opens its display view".to_owned())
+                    (tr!("Waiting for the phone…").to_owned(), tr!("Smart Connect on the phone opens its display view").to_owned())
                 };
                 if let Some(e) = &log.error {
                     detail = e.clone();
@@ -1598,21 +1600,21 @@ impl DisplayPage {
                 }
                 (status, detail)
             }
-            (_, Some(r)) => ("Running".into(), format!("Started outside Smart Connect: {}", st.running_opts(r).summary())),
+            (_, Some(r)) => (tr!("Running").into(), tr!("Started outside Smart Connect: {settings}", settings = st.running_opts(r).summary())),
             (_, None) => {
                 let detail = if !st.connected {
-                    "Connect the phone to start".to_owned()
+                    tr!("Connect the phone to start").to_owned()
                 } else {
                     match outcome(log) {
-                        Some(Outcome::Stopped(r)) => format!("Last session: {r}"),
+                        Some(Outcome::Stopped(r)) => tr!("Last session: {r}", r = tr_msg(&r)),
                         Some(Outcome::Failed(e)) => {
                             detail_error = true;
-                            format!("Last session failed: {e}")
+                            tr!("Last session failed: {e}", e = tr_msg(&e))
                         }
                         None => String::new(),
                     }
                 };
-                ("Off".into(), detail)
+                (tr!("Off").into(), detail)
             }
         };
         self.status.set_label(&status);
@@ -1631,18 +1633,18 @@ impl DisplayPage {
         let stopping = matches!(st.pending, Some(Pending::Stopping { .. })) || (logged && log.stopped.is_some());
         let starting = matches!(st.pending, Some(Pending::Starting { .. }));
         let (label, sensitive, destructive) = if restarting {
-            ("Restarting…", false, false)
+            (tr!("Restarting…"), false, false)
         } else if running.is_some() {
-            (if stopping { "Stopping…" } else { "Stop" }, !stopping, true)
+            (if stopping { tr!("Stopping…") } else { tr!("Stop") }, !stopping, true)
         } else if starting {
-            ("Starting…", false, false)
+            (tr!("Starting…"), false, false)
         } else {
-            ("Start", blocked.is_none(), false)
+            (tr!("Start"), blocked.is_none(), false)
         };
         self.start.set_label(label);
         self.start.set_sensitive(sensitive);
         // Sessions are started with the Cross Control cards above; this button only stops one.
-        self.start.set_visible(label != "Start");
+        self.start.set_visible(label != tr!("Start"));
         self.start.set_tooltip_text(if running.is_none() { blocked.as_deref() } else { None });
         if destructive {
             self.start.remove_css_class("suggested-action");
@@ -1661,15 +1663,15 @@ impl DisplayPage {
 
         // Settings rows.
         self.mode_row.set_subtitle(if extend {
-            "The phone becomes a second monitor next to this screen"
+            tr!("The phone becomes a second monitor next to this screen")
         } else {
-            "The phone shows this PC's screen"
+            tr!("The phone shows this PC's screen")
         });
         let custom = matches!(desired.size, Size::Fixed(..));
         self.resolution.set_subtitle(match desired.size {
-            Size::Native => "Fills the phone's screen (its panel resolution, e.g. 2712×1220)",
-            Size::Phone => "What the phone asks for, usually 1920×1080",
-            Size::Fixed(..) => "Width and height below",
+            Size::Native => tr!("Fills the phone's screen (its panel resolution, e.g. 2712×1220)"),
+            Size::Phone => tr!("What the phone asks for, usually 1920×1080"),
+            Size::Fixed(..) => tr!("Width and height below"),
         });
         self.width.set_visible(custom);
         self.height.set_visible(custom);
@@ -1681,9 +1683,9 @@ impl DisplayPage {
             _ => None,
         };
         self.output.set_subtitle(match listed {
-            _ if !d.output.is_empty() => "Switched on at the stream size while sharing, off again afterwards",
-            Some(o) if o.spare_output() => "The first virtual (vkms) output, e.g. Virtual-1",
-            _ => "A screen made for the phone, removed again afterwards",
+            _ if !d.output.is_empty() => tr!("Switched on at the stream size while sharing, off again afterwards"),
+            Some(o) if o.spare_output() => tr!("The first virtual (vkms) output, e.g. Virtual-1"),
+            _ => tr!("A screen made for the phone, removed again afterwards"),
         });
 
         // Setup hints.
@@ -1698,17 +1700,17 @@ impl DisplayPage {
         self.vkms_hint.set_visible(vkms);
         self.output_hint.set_visible(missing || unsupported || list_error.is_some());
         if missing {
-            self.output_hint.set_title(&glib::markup_escape_text(&format!("{} is not connected", d.output)));
-            self.output_hint.set_subtitle("Plug it in, or choose another output under Advanced.");
+            self.output_hint.set_title(&glib::markup_escape_text(&tr!("{name} is not connected", name = d.output)));
+            self.output_hint.set_subtitle(tr!("Plug it in, or choose another output under Advanced."));
         } else if unsupported {
-            let desktop = listed.map_or("This desktop", |o| o.desktop.as_str());
-            self.output_hint.set_title(&glib::markup_escape_text(&format!("{desktop} cannot add a screen for the phone")));
+            let desktop = listed.map_or(tr!("This desktop"), |o| o.desktop.as_str());
+            self.output_hint.set_title(&glib::markup_escape_text(&tr!("{desktop} cannot add a screen for the phone", desktop)));
             self.output_hint.set_subtitle(
-                "Extend works on GNOME, KDE Plasma, Hyprland, sway and niri. Here, connect a spare monitor or \
-                 an HDMI dummy plug and choose it under Advanced, or use Duplicate.",
+                tr!("Extend works on GNOME, KDE Plasma, Hyprland, sway and niri. Here, connect a spare monitor or \
+                 an HDMI dummy plug and choose it under Advanced, or use Duplicate."),
             );
         } else if let Some(e) = &list_error {
-            self.output_hint.set_title("Could not list the screens");
+            self.output_hint.set_title(tr!("Could not list the screens"));
             self.output_hint.set_subtitle(&glib::markup_escape_text(e));
         }
         // GNOME: the keyboard button turns on GNOME's own screen keyboard, no wvkbd needed.

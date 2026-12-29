@@ -62,7 +62,7 @@ code, binaries or assets belong here.
 ### Code
 
 - The repository is one Cargo workspace: the daemon at the root, plus `mirror/`, `crosscontrol/`,
-  `display/`, `webcam/`, `files/`, `fex/` and `gui/`. Before you open a pull request, run:
+  `display/`, `webcam/`, `files/`, `fex/`, `rtc/`, `i18n/` and `gui/`. Before you open a pull request, run:
 
   ```sh
   cargo build --release --workspace

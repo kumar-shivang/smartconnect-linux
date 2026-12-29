@@ -1,5 +1,6 @@
 //! The Phone tab’s Bluetooth and network audio controls.
 
+use smartconnect_i18n::tr_msg;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -24,11 +25,11 @@ pub fn view(reply: &Value) -> AudioView {
     let auto = reply.get("auto").and_then(Value::as_bool).unwrap_or(false);
     let message = reply.get("message").and_then(Value::as_str).unwrap_or_default();
     let text = if !available {
-        if message.is_empty() { "Not available: pair the phone with this PC in the system's Bluetooth settings".to_owned() } else { message.to_owned() }
+        if message.is_empty() { tr!("Not available: pair the phone with this PC in the system's Bluetooth settings").to_owned() } else { tr_msg(message) }
     } else if connected {
-        "On: the phone's media plays through this PC".to_owned()
+        tr!("On: the phone's media plays through this PC").to_owned()
     } else {
-        "Off: the phone's media plays on the phone".to_owned()
+        tr!("Off: the phone's media plays on the phone").to_owned()
     };
     AudioView { available, connected, auto, text }
 }
@@ -44,10 +45,10 @@ pub struct AudioRows {
 
 impl AudioRows {
     pub fn build() -> Self {
-        let group = adw::PreferencesGroup::builder().title("Bluetooth audio").visible(false).build();
+        let group = adw::PreferencesGroup::builder().title(tr!("Bluetooth audio")).visible(false).build();
         let auto_row = adw::SwitchRow::builder()
-            .title("Turn on with the phone")
-            .subtitle("Plays the phone's audio on this PC whenever the phone connects to Smart Connect")
+            .title(tr!("Turn on with the phone"))
+            .subtitle(tr!("Plays the phone's audio on this PC whenever the phone connects to Smart Connect"))
             .sensitive(false)
             .build();
         group.add(&auto_row);
@@ -78,14 +79,14 @@ impl AudioRows {
         self.auto_row.set_active(v.auto);
         self.updating.set(false);
         self.auto_row.set_subtitle(if v.available {
-            "Use Bluetooth playback whenever the phone connects"
+            tr!("Use Bluetooth playback whenever the phone connects")
         } else { &v.text });
         self.auto_row.set_sensitive(v.available);
     }
 
     /// The daemon couldn't be asked.
     pub fn apply_error(&self, why: &str) {
-        self.apply(&serde_json::json!({ "available": false, "message": format!("Can't reach the Smart Connect service: {why}") }));
+        self.apply(&serde_json::json!({ "available": false, "message": tr!("Can't reach the Smart Connect service: {why}", why) }));
     }
 }
 
@@ -140,21 +141,21 @@ pub struct NetworkAudioRows {
 
 impl NetworkAudioRows {
     pub fn build() -> Rc<Self> {
-        let group = adw::PreferencesGroup::builder().title("Phone audio").visible(false).build();
+        let group = adw::PreferencesGroup::builder().title(tr!("Phone audio")).visible(false).build();
         let media = adw::ComboRow::builder()
-            .title("Phone media")
-            .subtitle("Choose how the phone sends media to this PC")
-            .model(&gtk::StringList::new(&["Off", "Wi-Fi or USB", "Bluetooth"]))
+            .title(tr!("Phone media"))
+            .subtitle(tr!("Choose how the phone sends media to this PC"))
+            .model(&gtk::StringList::new(&[tr!("Off"), tr!("Wi-Fi or USB"), "Bluetooth"]))
             .sensitive(false)
             .build();
         media.add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
         let calls = adw::SwitchRow::builder()
-            .title("Phone calls")
-            .subtitle("Use Wi-Fi or USB for call audio and the PC microphone")
+            .title(tr!("Phone calls"))
+            .subtitle(tr!("Use Wi-Fi or USB for call audio and the PC microphone"))
             .sensitive(false)
             .build();
         calls.add_prefix(&gtk::Image::from_icon_name("call-start-symbolic"));
-        let playback = adw::ActionRow::builder().title("Playback settings").activatable(true).build();
+        let playback = adw::ActionRow::builder().title(tr!("Playback settings")).activatable(true).build();
         playback.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         group.add(&media);
         group.add(&calls);
@@ -222,7 +223,7 @@ impl NetworkAudioRows {
                 }
             })
                 .await
-                .unwrap_or_else(|_| Err("The audio request failed".into()));
+                .unwrap_or_else(|_| Err(tr!("The audio request failed").into()));
             let Some(rows) = weak.upgrade() else { return };
             if change {
                 rows.changing.set(false);
@@ -236,7 +237,7 @@ impl NetworkAudioRows {
                 Ok(reply) => {
                     rows.view.set(network_view(&reply));
                     let error = if reply["status"] == "error" { reply["message"].as_str() } else { None };
-                    rows.apply(error.unwrap_or_default());
+                    rows.apply(&tr_msg(error.unwrap_or_default()));
                 }
                 Err(error) => {
                     if !change {
@@ -257,13 +258,13 @@ impl NetworkAudioRows {
         self.calls.set_active(view.calls == Some(true));
         self.updating.set(false);
         let call_status = if view.mic_active {
-            "PC microphone in use"
+            tr!("PC microphone in use")
         } else if view.calls == Some(true) {
-            "Ready when you switch call audio to this PC"
+            tr!("Ready when you switch call audio to this PC")
         } else if view.media.is_some() && view.calls.is_none() {
-            "Update the Smart Connect stream host to use PC call audio"
+            tr!("Update the Smart Connect stream host to use PC call audio")
         } else {
-            "Use Wi-Fi or USB for call audio and the PC microphone"
+            tr!("Use Wi-Fi or USB for call audio and the PC microphone")
         };
         self.calls.set_subtitle(call_status);
         self.media.set_sensitive(view.media.is_some());

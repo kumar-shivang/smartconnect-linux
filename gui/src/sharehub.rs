@@ -11,6 +11,7 @@ use gtk::{gdk, gio, glib};
 use serde::Deserialize;
 use serde_json::json;
 
+use smartconnect_i18n::tr_msg;
 use crate::daemon;
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -57,9 +58,9 @@ pub struct ShareHubPage {
 
 impl ShareHubPage {
     pub fn build(toasts: &adw::ToastOverlay) -> (Rc<Self>, gtk::Widget) {
-        let title = gtk::Label::builder().label("Share Hub").xalign(0.0).hexpand(true).css_classes(["title-2"]).build();
-        let refresh = gtk::Button::builder().icon_name("view-refresh-symbolic").tooltip_text("Refresh").valign(gtk::Align::Center).build();
-        let add = gtk::Button::builder().label("Add files…").css_classes(["suggested-action"]).valign(gtk::Align::Center).build();
+        let title = gtk::Label::builder().label(tr!("Share Hub")).xalign(0.0).hexpand(true).css_classes(["title-2"]).build();
+        let refresh = gtk::Button::builder().icon_name("view-refresh-symbolic").tooltip_text(tr!("Refresh")).valign(gtk::Align::Center).build();
+        let add = gtk::Button::builder().label(tr!("Add files…")).css_classes(["suggested-action"]).valign(gtk::Align::Center).build();
         let header = gtk::Box::builder().spacing(8).build();
         header.append(&title);
         header.append(&refresh);
@@ -68,10 +69,10 @@ impl ShareHubPage {
             .xalign(0.0)
             .wrap(true)
             .css_classes(["dim-label"])
-            .label("Files in the phone's Share hub appear here. Add files, or drop them on this page, to put them in the hub for the phone.")
+            .label(tr!("Files in the phone's Share hub appear here. Add files, or drop them on this page, to put them in the hub for the phone."))
             .build();
-        let phone_group = adw::PreferencesGroup::builder().title("From your phone").build();
-        let pc_group = adw::PreferencesGroup::builder().title("From this PC").build();
+        let phone_group = adw::PreferencesGroup::builder().title(tr!("From your phone")).build();
+        let pc_group = adw::PreferencesGroup::builder().title(tr!("From this PC")).build();
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(18)
@@ -107,7 +108,7 @@ impl ShareHubPage {
         let weak = Rc::downgrade(&page);
         add.connect_clicked(move |b| {
             let Some(p) = weak.upgrade() else { return };
-            let dialog = gtk::FileDialog::builder().title("Add to Share Hub").accept_label("Add").build();
+            let dialog = gtk::FileDialog::builder().title(tr!("Add to Share Hub")).accept_label(tr!("Add")).build();
             let parent = b.root().and_downcast::<gtk::Window>();
             let weak = Rc::downgrade(&p);
             dialog.open_multiple(parent.as_ref(), gio::Cancellable::NONE, move |res| {
@@ -117,7 +118,7 @@ impl ShareHubPage {
                         let paths: Vec<PathBuf> = (0..list.n_items()).filter_map(|i| list.item(i).and_downcast::<gio::File>()).filter_map(|f| f.path()).collect();
                         p.add(paths);
                     }
-                    Err(e) if !e.matches(gtk::DialogError::Dismissed) => p.toast(&format!("Could not choose files: {e}")),
+                    Err(e) if !e.matches(gtk::DialogError::Dismissed) => p.toast(&tr!("Could not choose files: {e}", e)),
                     Err(_) => {}
                 }
             });
@@ -163,11 +164,11 @@ impl ShareHubPage {
             match result {
                 Ok(Ok(r)) if r.ok => match serde_json::from_value::<HubList>(r.raw) {
                     Ok(list) => p.show(list),
-                    Err(e) => p.status.set_label(&format!("Unexpected reply from smartconnectd: {e}")),
+                    Err(e) => p.status.set_label(&tr!("Unexpected reply from smartconnectd: {e}", e)),
                 },
-                Ok(Ok(r)) => p.status.set_label(&r.message),
+                Ok(Ok(r)) => p.status.set_label(&tr_msg(&r.message)),
                 Ok(Err(e)) => p.status.set_label(&e),
-                Err(_) => p.status.set_label("The request failed."),
+                Err(_) => p.status.set_label(tr!("The request failed.")),
             }
         });
     }
@@ -178,8 +179,8 @@ impl ShareHubPage {
         }
         let status = match (&list.problem, list.connected) {
             (Some(problem), _) => problem.clone(),
-            (None, false) => "The phone isn't connected. The hub is shown as last seen.".to_owned(),
-            (None, true) => "Files in the phone's Share hub appear here. Add files, or drop them on this page, to put them in the hub for the phone.".to_owned(),
+            (None, false) => tr!("The phone isn't connected. The hub is shown as last seen.").to_owned(),
+            (None, true) => tr!("Files in the phone's Share hub appear here. Add files, or drop them on this page, to put them in the hub for the phone.").to_owned(),
         };
         self.status.set_label(&status);
 
@@ -187,7 +188,7 @@ impl ShareHubPage {
             self.phone_group.remove(&row);
         }
         if list.phone.is_empty() {
-            let empty = adw::ActionRow::builder().title("Nothing yet").subtitle("On the phone, open Smart Connect → Share hub and add files.").build();
+            let empty = adw::ActionRow::builder().title(tr!("Nothing yet")).subtitle(tr!("On the phone, open Smart Connect → Share hub and add files.")).build();
             self.phone_group.add(&empty);
             self.phone_rows.borrow_mut().push(empty.upcast());
         }
@@ -201,7 +202,7 @@ impl ShareHubPage {
             self.pc_group.remove(&row);
         }
         if list.pc.is_empty() {
-            let empty = adw::ActionRow::builder().title("Nothing yet").subtitle("Add files… or drop files on this page.").build();
+            let empty = adw::ActionRow::builder().title(tr!("Nothing yet")).subtitle(tr!("Add files… or drop files on this page.")).build();
             self.pc_group.add(&empty);
             self.pc_rows.borrow_mut().push(empty.upcast());
         }
@@ -223,14 +224,14 @@ impl ShareHubPage {
         }
         let row = adw::ActionRow::builder().title(glib::markup_escape_text(&item.name)).subtitle(detail).build();
         row.add_prefix(&thumbnail(&item.icon, &item.name));
-        let save = gtk::Button::builder().label("Save").valign(gtk::Align::Center).build();
-        let forget = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Remove from this list").css_classes(["flat"]).valign(gtk::Align::Center).build();
+        let save = gtk::Button::builder().label(tr!("Save")).valign(gtk::Align::Center).build();
+        let forget = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr!("Remove from this list")).css_classes(["flat"]).valign(gtk::Align::Center).build();
         row.add_suffix(&save);
         row.add_suffix(&forget);
         let (weak, id) = (Rc::downgrade(self), item.file_id.clone());
         save.connect_clicked(move |_| {
             if let Some(p) = weak.upgrade() {
-                p.run(json!({ "cmd": "hub_save", "fileId": id }), "Saving to Downloads/SmartConnect…");
+                p.run(json!({ "cmd": "hub_save", "fileId": id }), tr!("Saving to Downloads/SmartConnect…"));
             }
         });
         let (weak, id) = (Rc::downgrade(self), item.file_id.clone());
@@ -245,7 +246,7 @@ impl ShareHubPage {
     fn pc_row(self: &Rc<Self>, item: &PcItem) -> adw::ActionRow {
         let row = adw::ActionRow::builder().title(glib::markup_escape_text(&item.name)).subtitle(glib::format_size(item.size).to_string()).build();
         row.add_prefix(&thumbnail("", &item.name));
-        let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Remove from Share Hub").css_classes(["flat"]).valign(gtk::Align::Center).build();
+        let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr!("Remove from Share Hub")).css_classes(["flat"]).valign(gtk::Align::Center).build();
         row.add_suffix(&remove);
         let (weak, id) = (Rc::downgrade(self), item.file_id.clone());
         remove.connect_clicked(move |_| {
@@ -259,10 +260,10 @@ impl ShareHubPage {
     fn add(self: &Rc<Self>, paths: Vec<PathBuf>) {
         let files: Vec<PathBuf> = paths.into_iter().filter(|p| p.is_file()).collect();
         if files.is_empty() {
-            self.toast("Only files can be added to Share Hub, not folders");
+            self.toast(tr!("Only files can be added to Share Hub, not folders"));
             return;
         }
-        self.run(json!({ "cmd": "hub_add", "paths": files }), "Adding to Share Hub…");
+        self.run(json!({ "cmd": "hub_add", "paths": files }), tr!("Adding to Share Hub…"));
     }
 
     /// Runs a daemon command off the main thread, toasts its outcome and refreshes the page.
@@ -278,12 +279,12 @@ impl ShareHubPage {
             match result {
                 Ok(Ok(r)) if r.ok => {
                     if r.message != "removed" {
-                        p.toast(&upper_first(&r.message));
+                        p.toast(&upper_first(&tr_msg(&r.message)));
                     }
                 }
-                Ok(Ok(r)) => p.toast(&format!("Share Hub: {}", r.message)),
-                Ok(Err(e)) => p.toast(&format!("Share Hub: {e}")),
-                Err(_) => p.toast("Share Hub: the request failed"),
+                Ok(Ok(r)) => p.toast(&format!("Share Hub: {}", tr_msg(&r.message))),
+                Ok(Err(e)) => p.toast(&format!("Share Hub: {}", tr_msg(&e))),
+                Err(_) => p.toast(tr!("Share Hub: the request failed")),
             }
             *p.last.borrow_mut() = None;
             p.refresh();

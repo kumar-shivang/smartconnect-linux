@@ -8,7 +8,7 @@ import Quickshell.Io
 
 FloatingWindow {
   id: win
-  title: "Reply · " + Quickshell.env("SC_APP")
+  title: win.l10n.window || "Reply · " + Quickshell.env("SC_APP")
   implicitWidth: 460
   implicitHeight: 220
   color: "#1e1e24"
@@ -17,10 +17,14 @@ FloatingWindow {
   onClosed: Qt.quit()
 
   property string status: ""
+  // Translated texts from the daemon (JSON); English where one is missing.
+  readonly property var l10n: {
+    try { return JSON.parse(Quickshell.env("SC_L10N") || "{}"); } catch (e) { return {}; }
+  }
 
   function send() {
     if (field.text.trim() === "") return;
-    status = "Sending…";
+    status = l10n.sending || "Sending…";
     sock.write(JSON.stringify({ cmd: "reply", key: Quickshell.env("SC_KEY"), text: field.text }) + "\n");
   }
 
@@ -33,7 +37,7 @@ FloatingWindow {
         let r = {};
         try { r = JSON.parse(data); } catch (e) {}
         if (r.ok) Qt.quit();
-        else win.status = r.message || "Failed to send";
+        else win.status = (win.l10n.messages || {})[r.message] || r.message || win.l10n.failed || "Failed to send";
       }
     }
   }
@@ -65,12 +69,12 @@ FloatingWindow {
       TextField {
         id: field
         Layout.fillWidth: true
-        placeholderText: "Reply…"
+        placeholderText: win.l10n.placeholder || "Reply…"
         focus: true
         onAccepted: win.send()
         Keys.onEscapePressed: Qt.quit()
       }
-      Button { text: "Send"; onClicked: win.send() }
+      Button { text: win.l10n.send || "Send"; onClicked: win.send() }
     }
     Label {
       visible: win.status !== ""

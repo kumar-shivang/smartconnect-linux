@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 use serde_json::Value;
+use smartconnect_i18n::{tr, tr_msg};
 use tracing::{info, warn};
 
 use crate::notifications::Notifier;
@@ -53,15 +54,15 @@ pub fn on_file_ex(phone: IpAddr, data: &Value, notifier: Option<Arc<Notifier>>) 
         let (summary, body) = match &result {
             Ok(saved) => {
                 info!(files = saved.len(), dir = %receive_dir().display(), "send files: saved what the phone sent");
-                ("Received from your phone".to_owned(), describe(saved))
+                (tr!("Received from your phone"), describe(saved))
             }
             Err(e) => {
                 warn!("send files: receiving the phone's files failed: {e:#}");
-                ("Couldn't receive files from your phone".to_owned(), format!("{e:#}"))
+                (tr!("Couldn't receive files from your phone"), tr_msg(&format!("{e:#}")))
             }
         };
         if let Some(n) = notifier {
-            n.notify_info(&summary, &body).await;
+            n.notify_info(summary, &body).await;
         }
     });
 }
@@ -174,9 +175,14 @@ fn describe(saved: &[PathBuf]) -> String {
     let dir = receive_dir();
     let shown = |p: &PathBuf| p.strip_prefix(&dir).unwrap_or(p).display().to_string();
     match saved {
-        [] => "The transfer held no files.".to_owned(),
-        [one] => format!("{} saved to {}", shown(one), dir.display()),
-        many => format!("{} files saved to {}: {}", many.len(), dir.display(), many.iter().take(3).map(shown).collect::<Vec<_>>().join(", ")),
+        [] => tr!("The transfer held no files.").to_owned(),
+        [one] => tr!("{name} saved to {dir}", name = shown(one), dir = dir.display()),
+        many => tr!(
+            "{n} files saved to {dir}: {names}",
+            n = many.len(),
+            dir = dir.display(),
+            names = many.iter().take(3).map(shown).collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 

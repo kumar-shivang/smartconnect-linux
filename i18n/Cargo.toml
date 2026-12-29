@@ -1,0 +1,9 @@
+[package]
+name = "smartconnect-i18n"
+version = "0.1.0"
+edition = "2021"
+description = "Translations for the user-visible text of smartconnect-linux"
+license = "MIT"
+
+[dev-dependencies]
+serde_json = "1"

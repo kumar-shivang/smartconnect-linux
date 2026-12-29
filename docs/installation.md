@@ -8,7 +8,7 @@ systemd user service, which firewall ports to open, and how to set up the option
 - [What you need](#what-you-need)
 - [Packages](#packages): [Arch Linux](#arch-linux), [Debian and Ubuntu](#debian-and-ubuntu-untested), [Fedora](#fedora-untested)
 - [System services](#system-services)
-- [Build and install](#build-and-install): [`install.sh`](#packaginginstallsh) · [by hand](#building-by-hand) · [Arch package](#arch-linux-package) · [how the programs find each other](#how-the-programs-find-each-other)
+- [Build and install](#build-and-install): [`install.sh`](#packaginginstallsh) · [by hand](#building-by-hand) · [Arch package](#arch-linux-package) · [RPM package](#rpm-package) · [how the programs find each other](#how-the-programs-find-each-other)
 - [The systemd user service](#the-systemd-user-service)
 - [Firewall](#firewall)
 - [Noctalia plugin](#noctalia-plugin) · [GTK app](#gtk-app) · [Quick-reply window](#quick-reply-window)
@@ -274,6 +274,9 @@ cd packaging/arch
 makepkg -si
 ```
 
+Fedora's own FFmpeg and VA-API drivers may lack H.264; video then also needs the ones from
+[RPM Fusion](https://rpmfusion.org/): see [Fedora](#fedora-untested).
+
 It installs the binaries to `/usr/bin`, the unit to `/usr/lib/systemd/user/`, the launcher and icon,
 and the Noctalia plugin to `/usr/share/smartconnect-linux/noctalia-plugin/smart-connect` for each
 user to copy (the install message shows the commands). Each user then runs
@@ -281,6 +284,57 @@ user to copy (the install message shows the commands). Each user then runs
 Set `CARGO_TARGET_DIR` to reuse an existing build directory. The PKGBUILD turns off makepkg's `lto`
 option: with it, ring's C code is compiled as GCC LTO bitcode and the link fails with undefined
 `ring_core_*` symbols. It is for a local checkout only; it isn't an AUR package.
+
+### RPM package
+
+`build-rpm.sh` in the repository root builds Fedora packages of the checkout, uncommitted changes
+included:
+
+```sh
+./build-rpm.sh
+sudo dnf install ./dist/smartconnect-linux-0.1.0-1.*."$(uname -m)".rpm
+systemctl --user enable --now smartconnectd     # as your user, not root
+```
+
+It builds on this system when the build dependencies are installed, and otherwise in a Fedora
+container, which only needs Git and Podman or Docker. The package is for the Fedora release and CPU
+architecture it was built on. The crates are downloaded during the build. To install the build
+dependencies:
+
+```sh
+sudo dnf install rpm-build 'dnf-command(builddep)'
+sudo dnf builddep packaging/rpm/smartconnect-linux.spec
+```
+
+| Option | Effect |
+|---|---|
+| `--container`, `--native` | Choose where to build instead of detecting it |
+| `--fedora VERSION` | Fedora release of the container (default: this system's, or the newest one) |
+| `--no-check` | Skip the test suite |
+
+Fedora's own FFmpeg and VA-API drivers may lack H.264; video then also needs the ones from
+[RPM Fusion](https://rpmfusion.org/): see [Fedora](#fedora-untested).
+
+It installs the binaries to `/usr/bin`, the unit to `/usr/lib/systemd/user/`, the launcher and icon, the
+*Send to phone* entries for "Open With" and KDE's Dolphin, and the entry KWin needs to trust the display
+helper. Built and installed on Fedora 45; not tried with a phone yet.
+
+Two things are per user, so copy them if you want them:
+
+```sh
+# Noctalia plugin
+mkdir -p ~/.config/noctalia/plugins/smart-connect
+cp -r /usr/share/smartconnect-linux/noctalia-plugin/smart-connect/. ~/.config/noctalia/plugins/smart-connect/
+# GNOME Files: right-click > Scripts (the file name is the menu text)
+mkdir -p ~/.local/share/nautilus/scripts
+cp "/usr/share/smartconnect-linux/nautilus-scripts/Send to phone" ~/.local/share/nautilus/scripts/
+```
+
+Use either the package or `install.sh`, not both: remove an `install.sh` install first with
+`./packaging/uninstall.sh`, or its unit and programs in your home directory win over the package's.
+After rebuilding the same version, use `sudo dnf reinstall` with the new file. Remove the package with
+`sudo dnf remove smartconnect-linux`; pairings and preferences stay. `dist/rpmbuild` and the container
+volume `smartconnect-rpm-cache` hold build output for the next build and can be deleted.
 
 ### How the programs find each other
 
@@ -329,7 +383,7 @@ The unit (`packaging/systemd/smartconnectd.service`):
   failure after 3 s;
 - runs `~/.local/bin/smartconnectd --token-ttl 600 --no-ble --name "Linux PC"` with
   `RUST_LOG=info` (`install.sh --prefix DIR` writes `DIR/bin/smartconnectd` instead, the Arch
-  package `/usr/bin/smartconnectd`). The flags mean pairing QRs stay valid for 10 minutes, the
+  and RPM packages `/usr/bin/smartconnectd`). The flags mean pairing QRs stay valid for 10 minutes, the
   experimental Bluetooth peripheral is off (pairing doesn't need it, and the Bluetooth wake still
   works), and the phone shows the PC as "Linux PC".
 
@@ -511,7 +565,7 @@ Uninstalling:
 ./packaging/uninstall.sh --purge    # also deletes them; the phone has to pair again
 ```
 
-Pass the same `--prefix` you installed with; `--dry-run` lists what would be removed.
+For the RPM package, see [RPM package](#rpm-package). Pass the same `--prefix` you installed with; `--dry-run` lists what would be removed.
 `uninstall.sh` disables and stops the service and removes the unit, the eight binaries, the launcher
 and icon, the guide, and the Noctalia plugin: a copy together with its settings, a link only when
 it points to a Smart Connect plugin (the checkout itself is never touched). `--purge` also deletes

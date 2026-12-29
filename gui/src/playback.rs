@@ -7,9 +7,10 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::{Map, Value};
 
+use smartconnect_i18n::gettext;
 use crate::daemon::{self, PhoneVolume};
 
-const PHONE_VOLUME_HINT: &str = "Adjusts the volume on your phone";
+const PHONE_VOLUME_HINT: &str = mark!("Adjusts the volume on your phone");
 
 struct Panel {
     group: adw::PreferencesGroup,
@@ -37,7 +38,7 @@ pub fn show(app: &gtk::Application) {
     }
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("Smart Connect Playback")
+        .title(tr!("Smart Connect Playback"))
         .default_width(440)
         .resizable(false)
         .build();
@@ -49,10 +50,10 @@ pub fn show(app: &gtk::Application) {
         .margin_end(18)
         .margin_top(12)
         .margin_bottom(18)
-        .description("Playback for streamed apps and phone calls")
+        .description(tr!("Playback for streamed apps and phone calls"))
         .build();
 
-    let output = adw::ComboRow::builder().title("Output device").build();
+    let output = adw::ComboRow::builder().title(tr!("Output device")).build();
     output.add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
     let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     volume.set_draw_value(true);
@@ -61,12 +62,12 @@ pub fn show(app: &gtk::Application) {
     volume.set_hexpand(true);
     volume.set_margin_start(12);
     volume.set_size_request(148, -1);
-    volume.update_property(&[gtk::accessible::Property::Label("PC playback volume")]);
+    volume.update_property(&[gtk::accessible::Property::Label(tr!("PC playback volume"))]);
     let level = adw::ActionRow::builder()
-        .title("PC playback volume")
+        .title(tr!("PC playback volume"))
         .build();
     level.add_suffix(&volume);
-    let mute = adw::SwitchRow::builder().title("Mute playback").build();
+    let mute = adw::SwitchRow::builder().title(tr!("Mute playback")).build();
     group.add(&output);
     group.add(&level);
     group.add(&mute);
@@ -79,8 +80,8 @@ pub fn show(app: &gtk::Application) {
         .margin_bottom(18)
         .build();
     let phone_volume = adw::ActionRow::builder()
-        .title("Phone volume")
-        .subtitle("Checking the phone connection…")
+        .title(tr!("Phone volume"))
+        .subtitle(tr!("Checking the phone connection…"))
         .sensitive(false)
         .build();
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -89,8 +90,8 @@ pub fn show(app: &gtk::Application) {
     let quieter = gtk::Button::from_icon_name("list-remove-symbolic");
     let louder = gtk::Button::from_icon_name("list-add-symbolic");
     for (button, label) in [
-        (&quieter, "Lower phone volume"),
-        (&louder, "Raise phone volume"),
+        (&quieter, tr!("Lower phone volume")),
+        (&louder, tr!("Raise phone volume")),
     ] {
         button.set_tooltip_text(Some(label));
         button.update_property(&[gtk::accessible::Property::Label(label)]);
@@ -175,9 +176,9 @@ impl Panel {
             .set_sensitive(connected && !self.phone_busy.get());
         if !connected {
             self.phone_volume
-                .set_subtitle("Connect your phone to adjust its volume");
+                .set_subtitle(tr!("Connect your phone to adjust its volume"));
         } else if !self.phone_busy.get() {
-            self.phone_volume.set_subtitle(PHONE_VOLUME_HINT);
+            self.phone_volume.set_subtitle(gettext(PHONE_VOLUME_HINT));
         }
     }
 
@@ -190,7 +191,7 @@ impl Panel {
         glib::spawn_future_local(async move {
             let reply = gio::spawn_blocking(move || daemon::step_phone_volume(direction))
                 .await
-                .unwrap_or_else(|_| Err("Could not adjust the phone volume".into()));
+                .unwrap_or_else(|_| Err(tr!("Could not adjust the phone volume").into()));
             let Some(panel) = weak.upgrade() else { return };
             panel.phone_busy.set(false);
             panel.apply_phone_connection(panel.phone_connected.get());
@@ -254,7 +255,7 @@ impl Panel {
                 }
                 Err(_) => panel
                     .group
-                    .set_description(Some("Could not read the playback settings")),
+                    .set_description(Some(tr!("Could not read the playback settings"))),
             }
             if !panel.pending.borrow().is_empty() {
                 panel.send(false);
@@ -263,7 +264,7 @@ impl Panel {
     }
 
     fn set_outputs(&self, outputs: &Value) {
-        let model = gtk::StringList::new(&["System default"]);
+        let model = gtk::StringList::new(&[tr!("System default")]);
         let mut ids = self.outputs.borrow_mut();
         ids.clear();
         for entry in outputs["outputs"].as_array().into_iter().flatten() {
@@ -283,9 +284,9 @@ impl Panel {
             self.set_outputs(outputs);
         }
         let (transport, description) = if reply["transport"] == "bluetooth" {
-            ("bluetooth", "Bluetooth media playback")
+            ("bluetooth", tr!("Bluetooth media playback"))
         } else {
-            ("network", "Wi-Fi or USB playback")
+            ("network", tr!("Wi-Fi or USB playback"))
         };
         self.transport.set(Some(transport));
         let pending = self.pending.borrow();

@@ -15,6 +15,8 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use smartconnect_i18n::tr;
+
 const MIRROR: &[u8] = include_bytes!("../icons/mirror.png");
 const DESKTOP: &[u8] = include_bytes!("../icons/desktop.png");
 const PHONE: &[u8] = include_bytes!("../icons/phone.png");
@@ -151,8 +153,9 @@ pub fn exec_line(pkg: &str, exe: &Path) -> String {
 /// The launcher file: hidden from menus, only there so the shell names and draws the window.
 pub fn launcher_text(name: &str, exec: &str, icon: &Path) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName={}\nComment=A phone app or screen shown by Smart Connect\nExec={exec}\nIcon={}\nTerminal=false\nNoDisplay=true\nStartupNotify=false\nX-SmartConnect-Stream=true\n",
+        "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={exec}\nIcon={}\nTerminal=false\nNoDisplay=true\nStartupNotify=false\nX-SmartConnect-Stream=true\n",
         clean(name),
+        tr!("A phone app or screen shown by Smart Connect"),
         icon.display()
     )
 }

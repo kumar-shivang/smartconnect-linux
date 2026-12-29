@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
+use smartconnect_i18n::{tr, tr_msg};
 use clap::Parser;
 use tokio::net::TcpListener;
 use tracing::info;
@@ -113,6 +114,7 @@ enum AudioAction {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    smartconnect_i18n::init();
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .init();
@@ -318,11 +320,11 @@ async fn send_files(files: &[std::path::PathBuf], notify: bool) -> Result<()> {
     if notify {
         let names: Vec<String> = files.iter().filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
         let (summary, body) = if ok {
-            ("Sent to your phone".to_owned(), names.join(", "))
+            (tr!("Sent to your phone"), names.join(", "))
         } else {
-            ("Couldn't send to your phone".to_owned(), message.clone())
+            (tr!("Couldn't send to your phone"), tr_msg(&message))
         };
-        let _ = std::process::Command::new("notify-send").args(["-a", "Smart Connect", "-i", "phone-symbolic", &summary, &body]).status();
+        let _ = std::process::Command::new("notify-send").args(["-a", "Smart Connect", "-i", "phone-symbolic", summary, &body]).status();
     }
     if ok {
         println!("{message}");

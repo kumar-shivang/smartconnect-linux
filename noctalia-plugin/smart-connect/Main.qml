@@ -5,6 +5,13 @@ import "./Services"
 Item {
   property var pluginApi: null
 
+  // Noctalia loads i18n/<its language>.json and replaces it when the language changes.
+  Binding {
+    target: SmartConnect
+    property: "translations"
+    value: pluginApi?.pluginTranslations ?? ({})
+  }
+
   // `qs ipc call plugin:smart-connect toggle|connect|disconnect|mirror` (for keybinds), and
   // `qs ipc call plugin:smart-connect display toggle|start|stop|extend|duplicate`.
   IpcHandler {

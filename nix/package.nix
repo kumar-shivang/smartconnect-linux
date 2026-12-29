@@ -77,6 +77,7 @@ let
       ../files
       ../fex
       ../gui
+      ../i18n
       ../desktop
       ../tests
       ../packaging

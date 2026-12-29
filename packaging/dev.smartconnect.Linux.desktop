@@ -2,12 +2,15 @@
 Type=Application
 Name=Smart Connect
 GenericName=Phone Companion
+GenericName[pt_BR]=Companheiro do celular
 Comment=Connect, mirror and reply to notifications from your Motorola phone
+Comment[pt_BR]=Conecte e espelhe seu celular Motorola e responda às notificações dele
 Exec=smartconnect-gui
 Icon=dev.smartconnect.Linux
 Terminal=false
 Categories=Network;GTK;
 Keywords=phone;motorola;mirror;notifications;
+Keywords[pt_BR]=celular;telefone;motorola;espelhar;notificações;
 StartupNotify=true
 StartupWMClass=dev.smartconnect.Linux
 DBusActivatable=false

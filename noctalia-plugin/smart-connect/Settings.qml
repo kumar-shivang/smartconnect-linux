@@ -30,32 +30,32 @@ ColumnLayout {
   }
 
   NToggle {
-    label: "Hide bar icon while disconnected"
-    description: "Only show the phone in the bar while it is connected"
+    label: SmartConnect.tr("Hide bar icon while disconnected")
+    description: SmartConnect.tr("Only show the phone in the bar while it is connected")
     checked: root.hideWhenDisconnected
     onToggled: checked => root.hideWhenDisconnected = checked
   }
 
   NTextInput {
     Layout.fillWidth: true
-    label: "Screen mirroring viewer"
-    description: "smartconnect-mirror, looked up on PATH, or a full path to it (~ is expanded)"
+    label: SmartConnect.tr("Screen mirroring viewer")
+    description: SmartConnect.tr("smartconnect-mirror, looked up on PATH, or a full path to it (~ is expanded)")
     text: root.mirrorBinary
     onTextChanged: root.mirrorBinary = text
   }
 
   NHeader {
-    label: "Phone as display"
-    description: "Show this PC's screen on the phone. Shared with the GTK app and used when the phone starts it."
+    label: SmartConnect.tr("Phone as display")
+    description: SmartConnect.tr("Show this PC's screen on the phone. Shared with the GTK app and used when the phone starts it.")
   }
 
   NComboBox {
     Layout.fillWidth: true
-    label: "Mode"
-    description: "Extend: the phone is a second monitor. Duplicate: this PC's screen on the phone."
+    label: SmartConnect.tr("Mode")
+    description: SmartConnect.tr("Extend: the phone is a second monitor. Duplicate: this PC's screen on the phone.")
     model: [
-      { key: "extend", name: "Extend" },
-      { key: "mirror", name: "Duplicate" }
+      { key: "extend", name: SmartConnect.tr("Extend") },
+      { key: "mirror", name: SmartConnect.tr("Duplicate") }
     ]
     currentKey: root.displayMode
     onSelected: key => root.displayMode = key
@@ -63,14 +63,14 @@ ColumnLayout {
 
   NComboBox {
     Layout.fillWidth: true
-    label: "Resolution"
-    description: "Native fills the phone's screen; default is what the phone asks for (usually 1920×1080). A custom size can be set in the GTK app."
+    label: SmartConnect.tr("Resolution")
+    description: SmartConnect.tr("Native fills the phone's screen; default is what the phone asks for (usually 1920×1080). A custom size can be set in the GTK app.")
     model: {
       const m = [
-        { key: "native", name: "Phone native" },
-        { key: "requested", name: "Phone default" }
+        { key: "native", name: SmartConnect.tr("Phone native") },
+        { key: "requested", name: SmartConnect.tr("Phone default") }
       ];
-      if (/^\d+x\d+$/.test(root.displaySize)) m.push({ key: root.displaySize, name: "Custom " + root.displaySize.replace("x", "×") });
+      if (/^\d+x\d+$/.test(root.displaySize)) m.push({ key: root.displaySize, name: SmartConnect.tr("Custom") + " " + root.displaySize.replace("x", "×") });
       return m;
     }
     currentKey: root.displaySize
@@ -80,16 +80,16 @@ ColumnLayout {
   NComboBox {
     Layout.fillWidth: true
     enabled: root.displayMode === "extend"
-    label: "Display scale"
-    description: "Extend: size of text and windows on the phone; bigger means less room"
+    label: SmartConnect.tr("Display scale")
+    description: SmartConnect.tr("Extend: size of text and windows on the phone; bigger means less room")
     model: [100, 125, 150, 175, 200, 250, 300].map(p => ({ key: String(p), name: p + " %" }))
     currentKey: String(root.displayScalePct)
     onSelected: key => root.displayScalePct = parseInt(key, 10)
   }
 
   NSpinBox {
-    label: "On-screen keyboard height"
-    description: "In % of the shared screen, for the keyboard button on the phone"
+    label: SmartConnect.tr("On-screen keyboard height")
+    description: SmartConnect.tr("In % of the shared screen, for the keyboard button on the phone")
     from: 15
     to: 80
     stepSize: 5
@@ -99,57 +99,57 @@ ColumnLayout {
   }
 
   NToggle {
-    label: "Send PC audio to the phone"
-    description: "Experimental"
+    label: SmartConnect.tr("Send PC audio to the phone")
+    description: SmartConnect.tr("Experimental")
     checked: root.displayAudio
     onToggled: checked => root.displayAudio = checked
   }
 
   NToggle {
     enabled: root.displayMode === "extend"
-    label: "Rotate with the phone"
-    description: "Experimental · Extend: turns the phone's monitor when you turn the phone"
+    label: SmartConnect.tr("Rotate with the phone")
+    description: SmartConnect.tr("Experimental · Extend: turns the phone's monitor when you turn the phone")
     checked: root.displayFollowRotation
     onToggled: checked => root.displayFollowRotation = checked
   }
 
   NTextInput {
     Layout.fillWidth: true
-    label: "Phone-as-display helper"
-    description: "smartconnect-display, looked up on PATH, or a full path to it (~ is expanded)"
+    label: SmartConnect.tr("Phone-as-display helper")
+    description: SmartConnect.tr("smartconnect-display, looked up on PATH, or a full path to it (~ is expanded)")
     text: root.displayBinary
     onTextChanged: root.displayBinary = text
   }
 
   NHeader {
-    label: "Phone files"
-    description: "Mount the phone's storage as a read-only folder (from the panel's Phone files tile)."
+    label: SmartConnect.tr("Phone files")
+    description: SmartConnect.tr("Mount the phone's storage as a folder (from the panel's Phone files tile).")
   }
 
   NTextInput {
     Layout.fillWidth: true
-    label: "Mount folder"
-    description: "Where the phone's storage is mounted (~ is expanded); defaults to ~/Phone, like the GTK app."
+    label: SmartConnect.tr("Mount folder")
+    description: SmartConnect.tr("Where the phone's storage is mounted (~ is expanded); defaults to ~/Phone, like the GTK app.")
     text: root.filesDir
     onTextChanged: root.filesDir = text
   }
 
   NTextInput {
     Layout.fillWidth: true
-    label: "Phone files helper"
-    description: "smartconnect-files, looked up on PATH, or a full path to it (~ is expanded)"
+    label: SmartConnect.tr("Phone files helper")
+    description: SmartConnect.tr("smartconnect-files, looked up on PATH, or a full path to it (~ is expanded)")
     text: root.filesBinary
     onTextChanged: root.filesBinary = text
   }
 
   NHeader {
-    label: "Muted apps"
-    description: "Phone apps whose notifications don't pop up on this PC. Mute one with the bell next to its notification in the panel."
+    label: SmartConnect.tr("Muted apps")
+    description: SmartConnect.tr("Phone apps whose notifications don't pop up on this PC. Mute one with the bell next to its notification in the panel.")
   }
 
   NText {
     visible: SmartConnect.mutedApps.length === 0
-    text: SmartConnect.commandAvailable ? "No muted apps" : "smartconnectd is not running"
+    text: SmartConnect.commandAvailable ? SmartConnect.tr("No muted apps") : SmartConnect.tr("smartconnectd is not running")
     color: Color.mOnSurfaceVariant
   }
 
@@ -179,7 +179,7 @@ ColumnLayout {
         }
       }
       NButton {
-        text: "Unmute"
+        text: SmartConnect.tr("Unmute")
         outlined: true
         onClicked: SmartConnect.setAppMuted(mutedRow.modelData, false)
       }

@@ -22,6 +22,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use smartconnect_i18n::{tr, tr_msg};
 use tracing::{info, warn};
 
 use crate::server::Daemon;
@@ -348,19 +349,19 @@ pub fn save(daemon: &Daemon, file_id: &str) -> Result<PathBuf> {
         let (summary, body) = match result {
             Ok(o) if o.status.success() => {
                 info!(file = %target.display(), "share hub: saved a phone file");
-                ("Saved from your phone".to_owned(), format!("{} saved to {}", item.name, dir.display()))
+                (tr!("Saved from your phone"), tr!("{name} saved to {dir}", name = item.name, dir = dir.display()))
             }
             Ok(o) => {
                 let err = String::from_utf8_lossy(&o.stderr);
                 let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("unknown error").to_owned();
                 warn!("share hub: saving {} failed: {last}", item.path);
                 let _ = std::fs::remove_file(&target);
-                ("Couldn't save from your phone".to_owned(), last)
+                (tr!("Couldn't save from your phone"), tr_msg(&last))
             }
-            Err(e) => ("Couldn't save from your phone".to_owned(), format!("starting {}: {e}", bin.display())),
+            Err(e) => (tr!("Couldn't save from your phone"), tr!("Could not start {bin}: {e}", bin = bin.display(), e)),
         };
         if let Some(n) = notifier {
-            n.notify_info(&summary, &body).await;
+            n.notify_info(summary, &body).await;
         }
     });
     Ok(out)

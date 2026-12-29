@@ -30,9 +30,9 @@ Item {
     icon: SmartConnect.stateIcon()
     autoHide: false
     text: SmartConnect.connected && SmartConnect.battery >= 0 ? SmartConnect.battery + "%" : ""
-    tooltipText: !SmartConnect.daemonAvailable ? "Smart Connect: daemon not running"
-               : SmartConnect.connected ? SmartConnect.phoneName + " connected"
-               : SmartConnect.paired ? SmartConnect.phoneName + " disconnected" : "Smart Connect: no phone paired"
+    tooltipText: !SmartConnect.daemonAvailable ? SmartConnect.tr("Smart Connect: daemon not running")
+               : SmartConnect.connected ? SmartConnect.tr("{name} connected", { name: SmartConnect.phoneName })
+               : SmartConnect.paired ? SmartConnect.tr("{name} disconnected", { name: SmartConnect.phoneName }) : SmartConnect.tr("Smart Connect: no phone paired")
     onClicked: if (pluginApi) pluginApi.openPanel(root.screen, this)
   }
 }

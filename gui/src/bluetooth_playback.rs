@@ -8,12 +8,9 @@ fn pactl(args: &[&str]) -> Result<String, String> {
     let output = Command::new("pactl")
         .args(args)
         .output()
-        .map_err(|e| format!("Could not open the Bluetooth audio mixer: {e}"))?;
+        .map_err(|e| tr!("Could not open the Bluetooth audio mixer: {e}", e))?;
     if !output.status.success() {
-        return Err(format!(
-            "Could not change Bluetooth playback: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(tr!("Could not change Bluetooth playback: {e}", e = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
@@ -51,16 +48,16 @@ pub fn control(address: &str, request: &Value) -> Result<Value, String> {
         .into_iter()
         .flatten()
         .find(|stream| paired_stream(stream, address))
-        .ok_or("Bluetooth is connected. Start playback on the phone to use the mixer.")?;
+        .ok_or(tr!("Bluetooth is connected. Start playback on the phone to use the mixer."))?;
     let index = stream["index"]
         .as_u64()
-        .ok_or("Bluetooth playback stream has no ID")?
+        .ok_or(tr!("Bluetooth playback stream has no ID"))?
         .to_string();
     if let Some(output) = request.get("output") {
         let target = match output {
             Value::Null => "@DEFAULT_SINK@",
             Value::String(id) if !id.is_empty() => id,
-            _ => return Err("Invalid Bluetooth audio output".into()),
+            _ => return Err(tr!("Invalid Bluetooth audio output").into()),
         };
         pactl(&["move-sink-input", &index, target])?;
     }
@@ -68,11 +65,11 @@ pub fn control(address: &str, request: &Value) -> Result<Value, String> {
         let volume = volume
             .as_u64()
             .filter(|v| *v <= 100)
-            .ok_or("Volume must be between 0 and 100")?;
+            .ok_or(tr!("Volume must be between 0 and 100"))?;
         pactl(&["set-sink-input-volume", &index, &format!("{volume}%")])?;
     }
     if let Some(muted) = request.get("muted") {
-        let muted = muted.as_bool().ok_or("Mute must be on or off")?;
+        let muted = muted.as_bool().ok_or(tr!("Mute must be on or off"))?;
         pactl(&["set-sink-input-mute", &index, if muted { "1" } else { "0" }])?;
     }
     let updated;
@@ -86,7 +83,7 @@ pub fn control(address: &str, request: &Value) -> Result<Value, String> {
             .into_iter()
             .flatten()
             .find(|s| s["index"] == stream["index"] && paired_stream(s, address))
-            .ok_or("Bluetooth playback ended")?
+            .ok_or(tr!("Bluetooth playback ended"))?
     } else {
         stream
     };

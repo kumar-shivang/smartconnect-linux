@@ -24,6 +24,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use gst::glib;
 use gst::prelude::*;
 use serde_json::{Value, json};
+use smartconnect_i18n::{tr, tr_msg};
 
 use crate::opts::{self, Opts, Share, SizePref};
 use crate::desktop::{self, Desktop};
@@ -898,7 +899,7 @@ impl Osk {
         }
         let hint = "No on-screen keyboard found: install wvkbd (e.g. `yay -S wvkbd`) or set SMARTCONNECT_OSK.";
         eprintln!("{hint}");
-        notify("Phone keyboard button", hint);
+        notify(tr!("Phone keyboard button"), &tr_msg(hint));
     }
 
     fn show_gnome(&mut self) {
@@ -1193,7 +1194,7 @@ impl App {
                     // Nothing else will answer this offer: without a stop the phone waits on
                     // "Connecting…" (and ignores its next start request).
                     eprintln!("svc 202: {e:#}");
-                    notify("Phone screen sharing failed", &format!("{e:#}"));
+                    notify(tr!("Phone screen sharing failed"), &tr_msg(&format!("{e:#}")));
                     self.d.send202(26, self.sid, json!({}));
                     self.quit("could not start the stream");
                 }
@@ -1280,7 +1281,7 @@ fn prepare_audio() -> Option<String> {
         }
         Err(e) => {
             eprintln!("audio disabled: {src}: {e:#}");
-            notify("Phone screen: no PC audio", &format!("Sending video only: {e:#}"));
+            notify(tr!("Phone screen: no PC audio"), &tr!("Sending video only: {e}", e = tr_msg(&format!("{e:#}"))));
             None
         }
     }

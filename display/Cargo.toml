@@ -10,6 +10,7 @@ name = "smartconnect-display"
 path = "src/main.rs"
 
 [dependencies]
+smartconnect-i18n = { path = "../i18n" }
 anyhow = "1"
 libc = "0.2"
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "screencast"] }

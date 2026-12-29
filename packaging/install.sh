@@ -187,7 +187,14 @@ install_filtered 644 "$ROOT/packaging/dev.smartconnect.SendToPhone.desktop" "$AP
 install_filtered 755 "$ROOT/packaging/file-managers/dev.smartconnect.send-to-phone.desktop" "$SHARE_DIR/kio/servicemenus/dev.smartconnect.send-to-phone.desktop" "$send_script"
 # GNOME Files: right-click → Scripts → Send to phone (Nautilus reads scripts per user only).
 if [ "$PREFIX" = "$HOME/.local" ]; then
-  install_filtered 755 "$ROOT/packaging/file-managers/Send to phone" "$SHARE_DIR/nautilus/scripts/Send to phone" "$send_script"
+  # The file name is the menu text, so it is installed in the user's language (in one only).
+  script_name="$(nautilus_script_name)"
+  install_filtered 755 "$ROOT/packaging/file-managers/Send to phone" "$SHARE_DIR/nautilus/scripts/$script_name" "$send_script"
+  for old in "${NAUTILUS_SCRIPT_NAMES[@]}"; do
+    if [ "$old" != "$script_name" ] && [ -f "$SHARE_DIR/nautilus/scripts/$old" ]; then
+      run rm -f "$SHARE_DIR/nautilus/scripts/$old"
+    fi
+  done
 fi
 # Older instructions installed the launcher under this name.
 old_desktop="$APPS_DIR/smartconnect-gui.desktop"

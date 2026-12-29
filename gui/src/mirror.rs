@@ -42,12 +42,12 @@ pub fn env_var(name: &str) -> String {
 impl Mirror {
     /// The screen-mirroring viewer.
     pub fn viewer() -> Self {
-        Self { name: "smartconnect-mirror", label: "Mirroring", child: None, stop_requested: false }
+        Self { name: "smartconnect-mirror", label: tr!("Mirroring"), child: None, stop_requested: false }
     }
 
     /// Cross Control (PC pointer/keyboard drives the phone).
     pub fn cross_control() -> Self {
-        Self { name: "smartconnect-crosscontrol", label: "Cross Control", child: None, stop_requested: false }
+        Self { name: "smartconnect-crosscontrol", label: tr!("Cross Control"), child: None, stop_requested: false }
     }
 
     pub fn running(&self) -> bool {
@@ -64,7 +64,7 @@ impl Mirror {
             return Ok(());
         }
         let bin = binary(self.name);
-        let child = Command::new(&bin).args(args).spawn().map_err(|e| format!("Could not start {}: {e}", bin.display()))?;
+        let child = Command::new(&bin).args(args).spawn().map_err(|e| tr!("Could not start {bin}: {e}", bin = bin.display(), e))?;
         self.child = Some(child);
         self.stop_requested = false;
         Ok(())
@@ -93,8 +93,8 @@ impl Mirror {
         Some(match status {
             _ if self.stop_requested => Exit::Clean,
             Some(s) if s.success() => Exit::Clean,
-            Some(s) => Exit::Failed(format!("{} stopped ({s})", self.label)),
-            None => Exit::Failed(format!("{} stopped", self.label)),
+            Some(s) => Exit::Failed(tr!("{program} stopped ({s})", program = self.label, s)),
+            None => Exit::Failed(tr!("{program} stopped", program = self.label)),
         })
     }
 }

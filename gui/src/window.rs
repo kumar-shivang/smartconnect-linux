@@ -11,6 +11,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
+use smartconnect_i18n::{gettext, tr_msg};
 use crate::apps::{self, AppsPage};
 use crate::crosscontrol::CrossControlPage;
 use crate::icons::{IconSlot, Query};
@@ -26,7 +27,7 @@ use crate::tray;
 use crate::phoneaudio::{AudioRows, NetworkAudioRows};
 use crate::webcam::{self, Notice};
 
-const SIGNAL_WORDS: [&str; 6] = ["None", "Very weak", "Weak", "Fair", "Good", "Excellent"];
+const SIGNAL_WORDS: [&str; 6] = [mark!("None"), mark!("Very weak"), mark!("Weak"), mark!("Fair"), mark!("Good"), mark!("Excellent")];
 /// Adwaita's `network-{wireless,cellular}-signal-<x>-symbolic` names for levels 0–5.
 const SIGNAL_ICONS: [&str; 6] = ["none", "weak", "weak", "ok", "good", "excellent"];
 
@@ -35,7 +36,7 @@ fn signal_level(level: Option<i64>) -> Option<usize> {
 }
 
 fn signal_text(level: Option<i64>) -> &'static str {
-    signal_level(level).map_or("—", |l| SIGNAL_WORDS[l])
+    signal_level(level).map_or("—", |l| gettext(SIGNAL_WORDS[l]))
 }
 
 pub struct Ui {
@@ -160,10 +161,7 @@ fn visible_notification_count(notifications: &[Notification], dismissed: &HashSe
 
 /// The Phone tab shortcut's text for `count` notifications.
 fn notification_card_text(count: usize) -> String {
-    match count {
-        1 => "1 notification".to_owned(),
-        n => format!("{n} notifications"),
-    }
+    trn!("1 notification", "{n} notifications", count)
 }
 
 struct PhonePage {
@@ -341,10 +339,10 @@ impl DeviceMenu {
         device_row.append(&names);
         device_row.append(&check);
 
-        let pair = menu_item("Pair new phone…");
-        let prefs = menu_item("Preferences");
-        let help = menu_item("Help & shortcuts");
-        let connect = menu_item("Disconnect");
+        let pair = menu_item(tr!("Pair new phone…"));
+        let prefs = menu_item(tr!("Preferences"));
+        let help = menu_item(tr!("Help & shortcuts"));
+        let connect = menu_item(tr!("Disconnect"));
 
         let pop_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
         pop_box.append(&device_row);
@@ -373,7 +371,7 @@ impl DownPage {
         card.append(&thumb);
         card.append(&text);
         let start = gtk::Button::builder()
-            .label("Start service")
+            .label(tr!("Start service"))
             .css_classes(["pill", "suggested-action"])
             .halign(gtk::Align::Center)
             .build();
@@ -382,8 +380,8 @@ impl DownPage {
         column.append(&start);
         let page = adw::StatusPage::builder()
             .icon_name("network-offline-symbolic")
-            .title("Smart Connect service isn't running")
-            .description("Start it to reach your phone. This window reconnects on its own once it is up.")
+            .title(tr!("Smart Connect service isn't running"))
+            .description(tr!("Start it to reach your phone. This window reconnects on its own once it is up."))
             .child(&column)
             .build();
         (Self { card, wallpaper, wallpaper_stack, name, sub, start }, page.upcast())
@@ -419,14 +417,14 @@ impl PhonePage {
         info.append(&subtitle);
         info.append(&stats);
 
-        let mirror = gtk::Button::builder().css_classes(["suggested-action"]).label("Mirror screen").build();
+        let mirror = gtk::Button::builder().css_classes(["suggested-action"]).label(tr!("Mirror screen")).build();
         let connect_spinner = adw::Spinner::builder().visible(false).build();
-        let connect_label = gtk::Label::new(Some("Connect"));
+        let connect_label = gtk::Label::new(Some(tr!("Connect")));
         let connect_box = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build();
         connect_box.append(&connect_spinner);
         connect_box.append(&connect_label);
         let connect = gtk::Button::builder().css_classes(["suggested-action"]).child(&connect_box).visible(false).build();
-        let pair = gtk::Button::builder().css_classes(["suggested-action"]).label("Pair a phone").visible(false).build();
+        let pair = gtk::Button::builder().css_classes(["suggested-action"]).label(tr!("Pair a phone")).visible(false).build();
         let actions = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Center).build();
         actions.append(&mirror);
         actions.append(&connect);
@@ -439,17 +437,17 @@ impl PhonePage {
 
         // ── Unread shortcut ──────────────────────────────────────────────────
         let unread_label = gtk::Label::builder().xalign(0.0).hexpand(true).build();
-        let unread_link = gtk::Label::builder().label("Open notifications ›").css_classes(["accent"]).build();
+        let unread_link = gtk::Label::builder().label(tr!("Open notifications ›")).css_classes(["accent"]).build();
         let unread_row = gtk::Box::builder().spacing(8).build();
         unread_row.append(&unread_label);
         unread_row.append(&unread_link);
         let unread_card = gtk::Button::builder().css_classes(["card", "sc-card"]).visible(false).child(&unread_row).build();
 
         // ── Cross Control ─────────────────────────────────────────────────────
-        let cross_group = adw::PreferencesGroup::builder().title("Cross Control").build();
+        let cross_group = adw::PreferencesGroup::builder().title(tr!("Cross Control")).build();
         let cross = adw::ActionRow::builder()
-            .title("Cross Control")
-            .subtitle("Shared mouse and keyboard, duplicate display or extend display")
+            .title(tr!("Cross Control"))
+            .subtitle(tr!("Shared mouse and keyboard, duplicate display or extend display"))
             .activatable(true)
             .build();
         cross.add_prefix(&gtk::Image::from_icon_name("input-mouse-symbolic"));
@@ -457,10 +455,10 @@ impl PhonePage {
         cross_group.add(&cross);
 
         // ── Phone camera (virtual device setup) ────────────────────────────────
-        let webcam_group = adw::PreferencesGroup::builder().title("Phone camera").visible(false).build();
-        let webcam_row = adw::ActionRow::builder().title("Not visible in Chrome, Zoom or Teams yet").build();
+        let webcam_group = adw::PreferencesGroup::builder().title(tr!("Phone camera")).visible(false).build();
+        let webcam_row = adw::ActionRow::builder().title(tr!("Not visible in Chrome, Zoom or Teams yet")).build();
         webcam_row.add_prefix(&gtk::Image::from_icon_name("camera-web-symbolic"));
-        let webcam_button = gtk::Button::builder().label("Set up…").css_classes(["suggested-action"]).valign(gtk::Align::Center).build();
+        let webcam_button = gtk::Button::builder().label(tr!("Set up…")).css_classes(["suggested-action"]).valign(gtk::Align::Center).build();
         webcam_row.add_suffix(&webcam_button);
         webcam_group.add(&webcam_row);
 
@@ -516,19 +514,19 @@ impl PhonePage {
 impl NotifPage {
     fn build() -> (Self, gtk::Widget) {
         // "Muted apps" sits above the list (or the empty state) so it is reachable either way.
-        let muted = adw::ExpanderRow::builder().title("Muted apps").build();
+        let muted = adw::ExpanderRow::builder().title(tr!("Muted apps")).build();
         let muted_group = adw::PreferencesGroup::builder().visible(false).build();
         muted_group.add(&muted);
         let empty = adw::StatusPage::builder()
             .icon_name("preferences-system-notifications-symbolic")
-            .title("No Notifications")
-            .description("Notifications from the phone show up here while it is connected.")
+            .title(tr!("No Notifications"))
+            .description(tr!("Notifications from the phone show up here while it is connected."))
             .vexpand(true)
             .build();
 
         // The day header: "Today" + Clear all (we have no timestamps, so everything is Today).
-        let today_label = gtk::Label::builder().label("Today").xalign(0.0).hexpand(true).css_classes(["heading"]).build();
-        let clear_all = gtk::Button::builder().label("Clear all").css_classes(["flat"]).build();
+        let today_label = gtk::Label::builder().label(tr!("Today")).xalign(0.0).hexpand(true).css_classes(["heading"]).build();
+        let clear_all = gtk::Button::builder().label(tr!("Clear all")).css_classes(["flat"]).build();
         let today = gtk::Box::builder().spacing(8).visible(false).build();
         today.append(&today_label);
         today.append(&clear_all);
@@ -562,14 +560,14 @@ impl PairDialog {
         qr_box.append(&qr);
 
         let steps = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).hexpand(true).valign(gtk::Align::Center).build();
-        for (i, text) in ["Open Smart Connect on your phone", "Tap + and choose “Scan QR code”", "Point the camera at this code"].iter().enumerate() {
+        for (i, text) in [tr!("Open Smart Connect on your phone"), tr!("Tap + and choose “Scan QR code”"), tr!("Point the camera at this code")].iter().enumerate() {
             let row = gtk::Box::builder().spacing(10).build();
             row.append(&gtk::Label::builder().label(&format!("{}", i + 1)).css_classes(["caption", "dim-label"]).valign(gtk::Align::Start).build());
             row.append(&gtk::Label::builder().label(*text).xalign(0.0).wrap(true).build());
             steps.append(&row);
         }
         let spinner = adw::Spinner::new();
-        let status = gtk::Label::builder().label("Waiting for phone…").xalign(0.0).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
+        let status = gtk::Label::builder().label(tr!("Waiting for phone…")).xalign(0.0).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
         let status_row = gtk::Box::builder().spacing(8).margin_top(4).build();
         status_row.append(&spinner);
         status_row.append(&status);
@@ -578,7 +576,7 @@ impl PairDialog {
         let top = gtk::Box::builder().spacing(18).build();
         top.append(&qr_box);
         top.append(&steps);
-        let button = gtk::Button::builder().label("New code").halign(gtk::Align::End).build();
+        let button = gtk::Button::builder().label(tr!("New code")).halign(gtk::Align::End).build();
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(18)
@@ -596,7 +594,7 @@ impl PairDialog {
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&adw::HeaderBar::new());
         toolbar.set_content(Some(&content));
-        let dialog = adw::Dialog::builder().title("Pair a new phone").content_width(520).child(&toolbar).build();
+        let dialog = adw::Dialog::builder().title(tr!("Pair a new phone")).content_width(520).child(&toolbar).build();
         let fw = firewall.clone();
         dialog.connect_map(move |_| fw.check());
         Self { dialog, qr, qr_box, status, spinner, button, firewall }
@@ -630,17 +628,17 @@ impl Ui {
         let (files, files_w) = FilesPage::build(&toasts);
         let (messages, messages_w) = MessagesPage::build();
         let (hub, hub_w) = ShareHubPage::build(&toasts);
-        views.add_titled_with_icon(&phone_w, Some("phone"), "Phone", "phone-symbolic");
-        views.add_titled_with_icon(&apps_w, Some("apps"), "Apps", "view-app-grid-symbolic");
-        views.add_titled_with_icon(&display_w, Some("display"), "Display", "video-display-symbolic");
-        views.add_titled_with_icon(&files_w, Some("files"), "Files", "folder-symbolic");
-        views.add_titled_with_icon(&hub_w, Some("hub"), "Share Hub", "emblem-shared-symbolic");
-        views.add_titled_with_icon(&messages_w, Some("messages"), "Messages", "mail-message-new-symbolic");
-        let notif_page = views.add_titled_with_icon(&notifs_w, Some("notifications"), "Notifications", "preferences-system-notifications-symbolic");
+        views.add_titled_with_icon(&phone_w, Some("phone"), tr!("Phone"), "phone-symbolic");
+        views.add_titled_with_icon(&apps_w, Some("apps"), tr!("Apps"), "view-app-grid-symbolic");
+        views.add_titled_with_icon(&display_w, Some("display"), tr!("Display"), "video-display-symbolic");
+        views.add_titled_with_icon(&files_w, Some("files"), tr!("Files"), "folder-symbolic");
+        views.add_titled_with_icon(&hub_w, Some("hub"), tr!("Share Hub"), "emblem-shared-symbolic");
+        views.add_titled_with_icon(&messages_w, Some("messages"), tr!("Messages"), "mail-message-new-symbolic");
+        let notif_page = views.add_titled_with_icon(&notifs_w, Some("notifications"), tr!("Notifications"), "preferences-system-notifications-symbolic");
 
         let (down_page, down) = DownPage::build();
         let spinner = adw::Spinner::builder().width_request(48).height_request(48).build();
-        let connecting_label = gtk::Label::builder().label("Connecting…").css_classes(["dim-label"]).build();
+        let connecting_label = gtk::Label::builder().label(tr!("Connecting…")).css_classes(["dim-label"]).build();
         let connecting = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(18)
@@ -942,7 +940,7 @@ impl Ui {
             st.service_starting = true;
         }
         self.down.start.set_sensitive(false);
-        self.down.start.set_label("Starting…");
+        self.down.start.set_label(tr!("Starting…"));
         self.refresh_device_offline();
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -950,7 +948,7 @@ impl Ui {
             let Some(ui) = weak.upgrade() else { return };
             ui.state.borrow_mut().service_starting = false;
             ui.down.start.set_sensitive(true);
-            ui.down.start.set_label("Start service");
+            ui.down.start.set_label(tr!("Start service"));
             match result {
                 Ok((daemon, true)) => {
                     *ui.daemon_ctl.borrow_mut() = daemon;
@@ -959,9 +957,9 @@ impl Ui {
                 // Already answering (someone else started it): the subscriber picks it up shortly.
                 Ok(_) if lifecycle::socket_alive() => {}
                 Ok(_) => ui.toast(
-                    "Could not start smartconnectd. Is it installed? Run it in a terminal, or check `journalctl --user -u smartconnectd`.",
+                    tr!("Could not start smartconnectd. Is it installed? Run it in a terminal, or check `journalctl --user -u smartconnectd`."),
                 ),
-                Err(_) => ui.toast("Could not start smartconnectd (worker thread failed)"),
+                Err(_) => ui.toast(tr!("Could not start smartconnectd (worker thread failed)")),
             }
             ui.refresh_device_offline();
         });
@@ -1016,8 +1014,8 @@ impl Ui {
     /// Opens the Preferences dialog (built fresh so the Start-at-login switch reflects the disk).
     fn open_preferences(self: &Rc<Self>) {
         let start_at_login = adw::SwitchRow::builder()
-            .title("Start at login")
-            .subtitle("Launch Smart Connect in the background (tray only) when you log in")
+            .title(tr!("Start at login"))
+            .subtitle(tr!("Launch Smart Connect in the background (tray only) when you log in"))
             .build();
         start_at_login.set_active(lifecycle::autostart_enabled());
         let weak = Rc::downgrade(self);
@@ -1039,12 +1037,12 @@ impl Ui {
     fn set_start_at_login(&self, row: &adw::SwitchRow, on: bool) {
         match lifecycle::set_autostart(on) {
             Ok(()) => self.toast(if on {
-                "Smart Connect will start at login"
+                tr!("Smart Connect will start at login")
             } else {
-                "Smart Connect will no longer start at login"
+                tr!("Smart Connect will no longer start at login")
             }),
             Err(e) => {
-                self.toast(&format!("Could not change the login setting: {e}"));
+                self.toast(&tr!("Could not change the login setting: {e}", e));
                 // Put the switch back to what's actually on disk.
                 row.set_active(lifecycle::autostart_enabled());
             }
@@ -1055,7 +1053,7 @@ impl Ui {
     /// back to the "not running" page after a grace period.
     fn begin_starting(self: &Rc<Self>) {
         self.state.borrow_mut().starting = true;
-        self.connecting_label.set_label("Starting smartconnectd…");
+        self.connecting_label.set_label(tr!("Starting smartconnectd…"));
         self.root.set_visible_child_name("connecting");
         self.show_switcher(false);
         self.refresh_device_offline();
@@ -1064,7 +1062,7 @@ impl Ui {
         glib::timeout_add_local_once(Duration::from_secs(20), move || {
             let Some(ui) = weak.upgrade() else { return };
             let was_starting = std::mem::take(&mut ui.state.borrow_mut().starting);
-            ui.connecting_label.set_label("Connecting…");
+            ui.connecting_label.set_label(tr!("Connecting…"));
             if was_starting && ui.state.borrow().status.is_none() {
                 ui.set_down();
             }
@@ -1134,7 +1132,7 @@ impl Ui {
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(move || daemon::command(&line))
                 .await
-                .unwrap_or_else(|_| Err("command thread failed".into()));
+                .unwrap_or_else(|_| Err(tr!("command thread failed").into()));
             if let Some(ui) = weak.upgrade() {
                 done(&ui, result);
             }
@@ -1143,8 +1141,8 @@ impl Ui {
 
     fn toast_reply(&self, result: &Result<Reply, String>) {
         match result {
-            Ok(r) if !r.message.is_empty() => self.toast(&r.message),
-            Ok(r) => self.toast(if r.ok { "Done" } else { "Failed" }),
+            Ok(r) if !r.message.is_empty() => self.toast(&tr_msg(&r.message)),
+            Ok(r) => self.toast(if r.ok { tr!("Done") } else { tr!("Failed") }),
             Err(e) => self.toast(e),
         }
     }
@@ -1267,12 +1265,12 @@ impl Ui {
         p.webcam_button.set_visible(notice == Notice::Offer);
         match notice {
             Notice::Offer => p.webcam_row.set_subtitle(
-                "Those apps only list cameras that are real devices. Set up a virtual camera once, with your password, \
-                 and the phone's camera shows up in all of them.",
+                tr!("Those apps only list cameras that are real devices. Set up a virtual camera once, with your password, \
+                 and the phone's camera shows up in all of them."),
             ),
             Notice::NixOs => p.webcam_row.set_subtitle(
-                "NixOS loads kernel modules from the system configuration: enable the v4l2loopback module there \
-                 (see docs/nixos.md) and rebuild.",
+                tr!("NixOS loads kernel modules from the system configuration: enable the v4l2loopback module there \
+                 (see docs/nixos.md) and rebuild."),
             ),
             Notice::Hidden => {}
         }
@@ -1288,7 +1286,7 @@ impl Ui {
     }
 
     fn set_audio_auto(self: &Rc<Self>, on: bool) {
-        self.audio_command(serde_json::json!({ "cmd": "audio_auto", "on": on }).to_string(), Some("Saving…"));
+        self.audio_command(serde_json::json!({ "cmd": "audio_auto", "on": on }).to_string(), Some(tr!("Saving…")));
     }
 
     /// Sends one audio command off the UI thread and shows the reply; `busy` locks the switches meanwhile.
@@ -1311,7 +1309,7 @@ impl Ui {
                     }
                 }
                 Ok(Err(e)) => ui.phone.audio.apply_error(&e),
-                Err(_) => ui.phone.audio.apply_error("the request failed"),
+                Err(_) => ui.phone.audio.apply_error(tr!("the request failed")),
             }
         });
     }
@@ -1320,17 +1318,17 @@ impl Ui {
     fn setup_webcam(self: &Rc<Self>) {
         let button = &self.phone.webcam_button;
         button.set_sensitive(false);
-        button.set_label("Waiting for permission…");
+        button.set_label(tr!("Waiting for permission…"));
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(webcam::run_setup).await.unwrap_or_else(|_| Err("The setup thread failed.".to_owned()));
+            let result = gio::spawn_blocking(webcam::run_setup).await.unwrap_or_else(|_| Err(tr!("The setup thread failed.").to_owned()));
             let Some(ui) = weak.upgrade() else { return };
             ui.phone.webcam_button.set_sensitive(true);
-            ui.phone.webcam_button.set_label("Set up…");
+            ui.phone.webcam_button.set_label(tr!("Set up…"));
             match result {
-                Ok(()) => ui.toast("Phone camera set up. Stop and start the webcam once, then pick “Phone Camera” in your app."),
+                Ok(()) => ui.toast(tr!("Phone camera set up. Stop and start the webcam once, then pick “Phone Camera” in your app.")),
                 Err(text) => {
-                    let dialog = adw::AlertDialog::builder().heading("Phone camera setup").body(text).build();
+                    let dialog = adw::AlertDialog::builder().heading(tr!("Phone camera setup")).body(text).build();
                     dialog.add_response("ok", "OK");
                     dialog.present(Some(&ui.window));
                 }
@@ -1376,16 +1374,16 @@ impl Ui {
         let name = s.name.clone().filter(|n| !n.is_empty()).or_else(|| last.name.clone());
         let model = s.model.clone().filter(|m| !m.is_empty()).or_else(|| last.model.clone());
         let display_name = match state {
-            PhoneState::Unpaired => "No phone paired".to_owned(),
-            _ => name.clone().or_else(|| model.clone()).unwrap_or_else(|| "Phone".to_owned()),
+            PhoneState::Unpaired => tr!("No phone paired").to_owned(),
+            _ => name.clone().or_else(|| model.clone()).unwrap_or_else(|| tr!("Phone").to_owned()),
         };
         p.name.set_label(&display_name);
         let seen = last.last_seen();
         let line = match state {
-            PhoneState::Connected => "Connected over Wi-Fi".to_owned(),
-            PhoneState::Disconnected if busy => "Connecting…".to_owned(),
-            PhoneState::Disconnected => seen.as_ref().map_or_else(|| "Disconnected".to_owned(), |t| format!("Disconnected · {t}")),
-            PhoneState::Unpaired => "Pair your Motorola phone with Smart Connect to get started".to_owned(),
+            PhoneState::Connected => tr!("Connected over Wi-Fi").to_owned(),
+            PhoneState::Disconnected if busy => tr!("Connecting…").to_owned(),
+            PhoneState::Disconnected => seen.as_ref().map_or_else(|| tr!("Disconnected").to_owned(), |t| tr!("Disconnected · {t}", t)),
+            PhoneState::Unpaired => tr!("Pair your Motorola phone with Smart Connect to get started").to_owned(),
         };
         p.subtitle.set_label(&match model.as_deref().filter(|m| state != PhoneState::Unpaired && Some(*m) != name.as_deref()) {
             Some(model) => format!("{model} · {line}"),
@@ -1416,11 +1414,11 @@ impl Ui {
         p.mirror.set_visible(state == PhoneState::Connected || mirroring);
         p.mirror.set_sensitive(!pending && (s.connected || mirroring));
         p.mirror.set_label(if pending {
-            "Starting…"
+            tr!("Starting…")
         } else if mirroring {
-            "Stop mirroring"
+            tr!("Stop mirroring")
         } else {
-            "Mirror screen"
+            tr!("Mirror screen")
         });
         if mirroring {
             p.mirror.add_css_class("destructive-action");
@@ -1432,7 +1430,7 @@ impl Ui {
         p.connect.set_visible(state == PhoneState::Disconnected && !mirroring);
         p.connect.set_sensitive(!busy);
         p.connect_spinner.set_visible(busy);
-        p.connect_label.set_label(if busy { "Connecting…" } else { "Connect" });
+        p.connect_label.set_label(if busy { tr!("Connecting…") } else { tr!("Connect") });
         p.pair.set_visible(state == PhoneState::Unpaired);
 
         // Cross Control stays visible for a paired phone (its page says when to connect).
@@ -1448,9 +1446,9 @@ impl Ui {
                 Some(b) => format!("Wi-Fi · {b}%"),
                 None => "Wi-Fi".to_owned(),
             },
-            PhoneState::Disconnected if busy => "Connecting…".to_owned(),
-            PhoneState::Disconnected => seen.map_or_else(|| "Disconnected".to_owned(), |t| format!("Disconnected · {t}")),
-            PhoneState::Unpaired => "No phone paired".to_owned(),
+            PhoneState::Disconnected if busy => tr!("Connecting…").to_owned(),
+            PhoneState::Disconnected => seen.map_or_else(|| tr!("Disconnected").to_owned(), |t| tr!("Disconnected · {t}", t)),
+            PhoneState::Unpaired => tr!("No phone paired").to_owned(),
         });
         d.check.set_visible(s.connected);
         d.pair.set_sensitive(true);
@@ -1458,11 +1456,11 @@ impl Ui {
         d.connect.set_sensitive(!busy);
         if let Some(label) = d.connect.child().and_downcast::<gtk::Label>() {
             label.set_label(if busy {
-                "Working…"
+                tr!("Working…")
             } else if s.connected {
-                "Disconnect"
+                tr!("Disconnect")
             } else {
-                "Connect"
+                tr!("Connect")
             });
         }
     }
@@ -1470,7 +1468,7 @@ impl Ui {
     /// Fills the inline battery / Wi-Fi / mobile / Bluetooth row from `v`.
     fn fill_stats(&self, v: &LastDevice, live: bool) {
         let p = &self.phone;
-        let pre = if live { "" } else { "Last known · " };
+        let pre = if live { "" } else { tr!("Last known · ") };
         match v.battery {
             Some(b) => {
                 let level = (b.clamp(0, 100) + 5) / 10 * 10;
@@ -1481,10 +1479,10 @@ impl Ui {
                     (l, true) => format!("battery-level-{l}-charging-symbolic"),
                     (l, false) => format!("battery-level-{l}-symbolic"),
                 };
-                let tip = format!("{pre}Battery: {b}%{}", if charging { ", charging" } else { "" });
+                let tip = if charging { tr!("Battery: {b}%, charging", b) } else { tr!("{pre}Battery: {b}%", pre, b) };
                 p.battery.set(&icon, &format!("{b}%"), &tip);
             }
-            None => p.battery.set("battery-missing-symbolic", "—", &format!("{pre}Battery: unknown")),
+            None => p.battery.set("battery-missing-symbolic", "—", &tr!("{pre}Battery: unknown", pre)),
         }
         let wifi_word = signal_text(v.wifi_signal);
         match signal_level(v.wifi_signal).filter(|_| v.wifi) {
@@ -1493,20 +1491,20 @@ impl Ui {
                 wifi_word,
                 &format!("{pre}Wi-Fi: {}", wifi_word.to_lowercase()),
             ),
-            None if v.wifi => p.wifi.set("network-wireless-symbolic", "On", &format!("{pre}Wi-Fi: on")),
-            None => p.wifi.set("network-wireless-offline-symbolic", "Off", &format!("{pre}Wi-Fi: off")),
+            None if v.wifi => p.wifi.set("network-wireless-symbolic", tr!("On"), &tr!("{pre}Wi-Fi: on", pre)),
+            None => p.wifi.set("network-wireless-offline-symbolic", tr!("Off"), &tr!("{pre}Wi-Fi: off", pre)),
         }
         let cell_word = signal_text(v.cell_signal);
         let cell_icon = signal_level(v.cell_signal).map_or("none", |l| SIGNAL_ICONS[l]);
         p.cell.set(
             &format!("network-cellular-signal-{cell_icon}-symbolic"),
             cell_word,
-            &format!("{pre}Mobile signal: {}", cell_word.to_lowercase().replace('—', "unknown")),
+            &tr!("{pre}Mobile signal: {signal}", pre, signal = cell_word.to_lowercase().replace('—', tr!("unknown"))),
         );
         if v.bluetooth {
-            p.bluetooth.set("bluetooth-active-symbolic", "On", &format!("{pre}Bluetooth: on"));
+            p.bluetooth.set("bluetooth-active-symbolic", tr!("On"), &tr!("{pre}Bluetooth: on", pre));
         } else {
-            p.bluetooth.set("bluetooth-disabled-symbolic", "Off", &format!("{pre}Bluetooth: off"));
+            p.bluetooth.set("bluetooth-disabled-symbolic", tr!("Off"), &tr!("{pre}Bluetooth: off", pre));
         }
     }
 
@@ -1520,13 +1518,13 @@ impl Ui {
         d.label.set_label(&name);
         d.menu_name.set_label(&name);
         d.dot.set_css_classes(&["dim-label"]);
-        d.menu_sub.set_label(if starting { "Starting the Smart Connect service…" } else { "Smart Connect service isn't running" });
+        d.menu_sub.set_label(if starting { tr!("Starting the Smart Connect service…") } else { tr!("Smart Connect service isn't running") });
         d.check.set_visible(false);
         d.pair.set_sensitive(false);
         d.connect.set_visible(true);
         d.connect.set_sensitive(!starting);
         if let Some(label) = d.connect.child().and_downcast::<gtk::Label>() {
-            label.set_label(if starting { "Starting…" } else { "Start service" });
+            label.set_label(if starting { tr!("Starting…") } else { tr!("Start service") });
         }
         d.button.set_visible(st.status.is_some() || st.last.known());
     }
@@ -1536,8 +1534,8 @@ impl Ui {
         let mut st = self.state.borrow_mut();
         let last = st.last.clone();
         self.down.card.set_visible(last.known());
-        self.down.name.set_label(last.name.as_deref().or(last.model.as_deref()).unwrap_or("Your phone"));
-        self.down.sub.set_label(&last.last_seen().map_or_else(|| "Not connected yet".to_owned(), |t| capitalize(&t)));
+        self.down.name.set_label(last.name.as_deref().or(last.model.as_deref()).unwrap_or(tr!("Your phone")));
+        self.down.sub.set_label(&last.last_seen().map_or_else(|| tr!("Not connected yet").to_owned(), |t| capitalize(&t)));
         let wall = last.wallpaper_path().map(str::to_owned);
         if wall != st.down_wallpaper {
             st.down_wallpaper = wall.clone();
@@ -1561,8 +1559,8 @@ impl Ui {
             match &result {
                 // Say plainly that it failed, with the daemon's reason (e.g. the phone isn't reachable).
                 Ok(r) if !r.ok => {
-                    let why = if r.message.is_empty() { "no reason given" } else { r.message.as_str() };
-                    ui.toast(&format!("Couldn't {cmd}: {why}"));
+                    let why = if r.message.is_empty() { tr!("no reason given").to_owned() } else { tr_msg(&r.message) };
+                    ui.toast(&if connected { tr!("Couldn't disconnect: {why}", why) } else { tr!("Couldn't connect: {why}", why) });
                 }
                 _ => ui.toast_reply(&result),
             }
@@ -1578,7 +1576,7 @@ impl Ui {
         if let Some(sid) = self.apps.mirror_session() {
             let weak = Rc::downgrade(self);
             glib::spawn_future_local(async move {
-                let result = gio::spawn_blocking(move || apps::close(sid)).await.unwrap_or_else(|_| Err("close thread failed".into()));
+                let result = gio::spawn_blocking(move || apps::close(sid)).await.unwrap_or_else(|_| Err(tr!("close thread failed").into()));
                 let Some(ui) = weak.upgrade() else { return };
                 if let Err(e) = result {
                     ui.toast(&e);
@@ -1603,12 +1601,12 @@ impl Ui {
         self.refresh_phone();
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(apps::start_mirror).await.unwrap_or_else(|_| Err("mirror thread failed".into()));
+            let result = gio::spawn_blocking(apps::start_mirror).await.unwrap_or_else(|_| Err(tr!("mirror thread failed").into()));
             let Some(ui) = weak.upgrade() else { return };
             ui.state.borrow_mut().mirror_pending = false;
             match result {
                 Ok(_) => {
-                    ui.toast("Mirroring opens in its own window");
+                    ui.toast(tr!("Mirroring opens in its own window"));
                     ui.apps.poll_soon();
                 }
                 Err(e) => {
@@ -1743,9 +1741,9 @@ impl Ui {
         name_col.append(&sub);
 
         // ⋯ menu: Open on phone / Dismiss / Mute <app>.
-        let open_item = menu_item("Open on phone");
-        let dismiss_item = menu_item("Dismiss");
-        let mute_item = menu_item("Mute");
+        let open_item = menu_item(tr!("Open on phone"));
+        let dismiss_item = menu_item(tr!("Dismiss"));
+        let mute_item = menu_item(tr!("Mute"));
         let menu_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
         menu_box.append(&open_item);
         menu_box.append(&dismiss_item);
@@ -1769,8 +1767,8 @@ impl Ui {
             .wrap_mode(gtk::pango::WrapMode::WordChar)
             .selectable(true)
             .build();
-        let entry = gtk::Entry::builder().hexpand(true).placeholder_text("Reply…").build();
-        let send = gtk::Button::builder().icon_name("mail-send-symbolic").tooltip_text("Send reply").css_classes(["suggested-action"]).build();
+        let entry = gtk::Entry::builder().hexpand(true).placeholder_text(tr!("Reply…")).build();
+        let send = gtk::Button::builder().icon_name("mail-send-symbolic").tooltip_text(tr!("Send reply")).css_classes(["suggested-action"]).build();
         let reply_box = gtk::Box::builder().spacing(6).margin_top(6).css_classes(["linked"]).build();
         reply_box.append(&entry);
         reply_box.append(&send);
@@ -1860,7 +1858,7 @@ impl Ui {
     /// "Open on phone": forward the notification's own click to the phone.
     fn open_on_phone(self: &Rc<Self>, n: &Notification) {
         if !self.state.borrow().status.as_ref().is_some_and(|s| s.connected) {
-            self.toast("The phone is not connected");
+            self.toast(tr!("The phone is not connected"));
             return;
         }
         self.command(daemon::notif_open_line(&n.key, n.service), |ui, result| ui.toast_reply(&result));
@@ -1920,7 +1918,7 @@ impl Ui {
                 if let Some(list) = reply.muted() {
                     ui.set_muted_list(list);
                 }
-                ui.toast(&if mute { format!("{name} muted: no more desktop popups from it") } else { format!("{name} unmuted") });
+                ui.toast(&if mute { tr!("{name} muted: no more desktop popups from it", name) } else { tr!("{name} unmuted", name) });
             }
             _ => {
                 ui.toast_reply(&result);
@@ -1946,7 +1944,7 @@ impl Ui {
             if name != *pkg {
                 row.set_subtitle(pkg);
             }
-            let unmute = gtk::Button::builder().label("Unmute").valign(gtk::Align::Center).build();
+            let unmute = gtk::Button::builder().label(tr!("Unmute")).valign(gtk::Align::Center).build();
             let weak = Rc::downgrade(self);
             let pkg = pkg.clone();
             unmute.connect_clicked(move |b| {
@@ -1959,10 +1957,7 @@ impl Ui {
             self.notifs.muted.add_row(&row);
             rows.push(row);
         }
-        self.notifs.muted.set_subtitle(&match list.len() {
-            1 => "1 app shows no desktop popups".to_owned(),
-            n => format!("{n} apps show no desktop popups"),
-        });
+        self.notifs.muted.set_subtitle(&trn!("1 app shows no desktop popups", "{n} apps show no desktop popups", list.len()));
         self.notifs.muted_group.set_visible(!list.is_empty());
         {
             let mut st = self.state.borrow_mut();
@@ -2018,12 +2013,12 @@ impl Ui {
                 }
                 self.pair.qr_box.set_visible(true);
                 self.pair.spinner.set_visible(true);
-                self.pair.status.set_label("Waiting for phone… the phone connects automatically once pairing finishes.");
+                self.pair.status.set_label(tr!("Waiting for phone… the phone connects automatically once pairing finishes."));
             }
             None => {
                 self.pair.qr_box.set_visible(false);
                 self.pair.spinner.set_visible(true);
-                self.pair.status.set_label("Requesting a pairing code…");
+                self.pair.status.set_label(tr!("Requesting a pairing code…"));
             }
         }
     }
@@ -2051,11 +2046,11 @@ impl NotifRow {
 
     /// Shows the daemon's mute state on the ⋯ menu item (a click asks for the opposite).
     fn set_muted(&self, muted: bool) {
-        let app = if self.data.app.is_empty() { "this app" } else { self.data.app.as_str() };
+        let app = if self.data.app.is_empty() { tr!("this app") } else { self.data.app.as_str() };
         if let Some(label) = self.mute_item.child().and_downcast::<gtk::Label>() {
-            label.set_label(&if muted { format!("Unmute {app}") } else { format!("Mute {app}") });
+            label.set_label(&if muted { tr!("Unmute {app}", app) } else { tr!("Mute {app}", app) });
         }
-        self.menu.set_tooltip_text(Some(if muted { "Muted · more actions" } else { "More actions" }));
+        self.menu.set_tooltip_text(Some(if muted { tr!("Muted · more actions") } else { tr!("More actions") }));
     }
 }
 

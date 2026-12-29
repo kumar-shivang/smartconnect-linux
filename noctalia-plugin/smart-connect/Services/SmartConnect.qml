@@ -16,7 +16,7 @@ QtObject {
   property var status: ({})
   readonly property bool connected: daemonAvailable && (status.connected ?? false)
   readonly property bool paired: status.paired ?? false
-  readonly property string phoneName: status.name || status.model || "Phone"
+  readonly property string phoneName: status.name || status.model || tr("Phone")
   readonly property int battery: status.battery ?? -1
   readonly property bool charging: status.charging ?? false
   readonly property string wallpaper: status.wallpaper ? "file://" + status.wallpaper : ""
@@ -29,6 +29,53 @@ QtObject {
   property bool busy: false
   property string lastMessage: ""
   property bool showPairing: false
+
+  // ── Translations: i18n/<language>.json, generated from the .po catalogues in the repo's i18n/po ──
+  // { ui: { English: translated }, messages: { English: translated } }. The English text is the key
+  // and the fallback; pluginApi.tr would show "!!key!!" in a language without a file.
+  property var translations: ({})
+
+  function fillText(text, values) {
+    return text.replace(/\{(\w+)\}/g, (match, name) => values && values[name] !== undefined ? String(values[name]) : match);
+  }
+
+  // The panel's own texts: tr("{name} connected", { name: phoneName }).
+  function tr(text, values) {
+    return fillText((translations.ui || {})[text] || text, values);
+  }
+
+  // Texts made elsewhere (daemon replies, helper errors) and the status properties below, which stay
+  // English because the code compares them: translated only when shown. Same rules as tr_msg in i18n/.
+  function trMsg(text) {
+    return translateMessage(text, 0) ?? text;
+  }
+
+  function translateMessage(text, depth) {
+    const messages = translations.messages || {};
+    if (messages[text]) return messages[text];
+    if (depth > 4) return null;
+    for (const template in messages) {
+      if (template.indexOf("{") < 0) continue;
+      const names = [];
+      const pattern = template.split(/\{(\w+)\}/).map((part, i) => {
+        if (i % 2 === 0) return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        names.push(part);
+        return "([\\s\\S]+?)";
+      }).join("");
+      const found = new RegExp("^" + pattern + "$").exec(text);
+      if (!found) continue;
+      const values = {};
+      names.forEach((name, i) => values[name] = translateMessage(found[i + 1], depth + 1) ?? found[i + 1]);
+      return fillText(messages[template], values);
+    }
+    // An error chain, "context: cause": translate whichever parts are known.
+    const at = text.indexOf(": ");
+    if (at < 0) return null;
+    const left = translateMessage(text.substring(0, at), depth + 1);
+    const right = translateMessage(text.substring(at + 2), depth + 1);
+    if (left === null && right === null) return null;
+    return (left ?? text.substring(0, at)) + ": " + (right ?? text.substring(at + 2));
+  }
 
   function connectPhone(): void { send("connect"); }
   function disconnectPhone(): void { send("disconnect"); }

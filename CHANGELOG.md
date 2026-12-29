@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The READM
 
 ### Added
 
+- **Brazilian Portuguese:** the GTK app, desktop notifications, the reply window, phone window titles, launcher entries and the Noctalia plugin follow the system language (English otherwise). Command-line output, logs and the control socket stay English. New languages are one `.po` file in `i18n/po/`.
+
+- **RPM package:** `./build-rpm.sh` builds one for Fedora into `dist/`, on the system or in a container, with the launcher, the file managers' *Send to phone* entries and the user service.
+
 - Automatically pause incoming Bluetooth or Wi-Fi/USB phone media when desktop playback starts.
 
 - **Phone audio over the network:** enable receive-only Opus playback for streamed phone windows with

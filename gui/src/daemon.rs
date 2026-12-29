@@ -4,6 +4,7 @@
 //! changes (reconnecting whenever the daemon restarts), and one short-lived connection per
 //! command. Results reach the GTK main loop through an `async_channel` / `gio::spawn_blocking`.
 
+use smartconnect_i18n::tr_msg;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -160,8 +161,8 @@ pub fn command(line: &str) -> Result<Reply, String> {
         BufReader::new(stream).read_line(&mut reply)?;
         Ok(reply)
     };
-    let text = run().map_err(|e| format!("smartconnectd: {e}"))?;
-    let raw: Value = serde_json::from_str(text.trim()).map_err(|_| "smartconnectd closed the connection".to_owned())?;
+    let text = run().map_err(|e| format!("smartconnectd: {}", tr_msg(&e.to_string())))?;
+    let raw: Value = serde_json::from_str(text.trim()).map_err(|_| tr!("smartconnectd closed the connection").to_owned())?;
     Ok(Reply {
         ok: raw.get("ok").and_then(Value::as_bool).unwrap_or(false),
         message: raw.get("message").and_then(Value::as_str).unwrap_or_default().to_owned(),

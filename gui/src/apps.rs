@@ -21,6 +21,7 @@ use gtk::{gio, glib};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use smartconnect_i18n::tr_msg;
 use crate::icons::{self, IconSlot};
 use crate::mirror::binary;
 use crate::prefs;
@@ -101,11 +102,11 @@ fn host_call(req: &Value) -> Option<Value> {
 /// Reads or updates the host's independent media and call audio settings.
 pub(crate) fn network_audio(command: &str, action: &str) -> Result<Value, String> {
     let reply = host_call(&json!({ "cmd": command, "action": action }))
-        .ok_or("Connect your phone to use Wi-Fi or USB audio")?;
+        .ok_or(tr!("Connect your phone to use Wi-Fi or USB audio"))?;
     if reply["ok"] == true {
         Ok(reply)
     } else {
-        Err(reply["message"].as_str().unwrap_or("Could not change the audio setting").to_owned())
+        Err(reply["message"].as_str().map_or_else(|| tr!("Could not change the audio setting").to_owned(), tr_msg))
     }
 }
 
@@ -120,7 +121,7 @@ pub(crate) fn media_connection(route: &str) -> Result<Value, String> {
     } else if route == "bluetooth" {
         let reply = bluetooth_command(&json!({"cmd":"audio_connect"}))?;
         if reply["connected"] != true {
-            return Err("The phone has not connected Bluetooth playback".into());
+            return Err(tr!("The phone has not connected Bluetooth playback").into());
         }
     }
     let bluetooth = bluetooth_command(&json!({"cmd":"audio_status"}));
@@ -132,7 +133,7 @@ pub(crate) fn media_connection(route: &str) -> Result<Value, String> {
             if status["connected"] == true {
                 let reply = bluetooth_command(&json!({"cmd":"audio_disconnect"}))?;
                 if reply["connected"] == true {
-                    return Err("The phone kept its Bluetooth audio connection".into());
+                    return Err(tr!("The phone kept its Bluetooth audio connection").into());
                 }
             }
         }
@@ -166,17 +167,17 @@ pub(crate) fn playback_request(req: &Value) -> Result<Value, String> {
         .and_then(|b| b["phone"]["address"].as_str());
     let transport = if address.is_some() { "bluetooth" } else { "network" };
     if req["transport"].as_str().is_some_and(|current| current != transport) {
-        return Err("The phone changed playback routes. Adjust the new route’s volume.".into());
+        return Err(tr!("The phone changed playback routes. Adjust the new route’s volume.").into());
     }
     if let Some(address) = address {
         return crate::bluetooth_playback::control(address, req);
     }
-    let mut reply = host_call(req).ok_or("Connect your phone to open playback settings")?;
+    let mut reply = host_call(req).ok_or(tr!("Connect your phone to open playback settings"))?;
     if reply["ok"] == true {
         reply["transport"] = json!("network");
         Ok(reply)
     } else {
-        Err(reply["message"].as_str().unwrap_or("Could not update playback").to_owned())
+        Err(reply["message"].as_str().map_or_else(|| tr!("Could not update playback").to_owned(), tr_msg))
     }
 }
 
@@ -204,7 +205,7 @@ fn ensure_host() -> Result<(), String> {
         .stderr(err)
         .process_group(0) // survives the GUI and its Ctrl+C
         .spawn()
-        .map_err(|e| format!("Could not start {}: {e}", bin.display()))?;
+        .map_err(|e| tr!("Could not start {bin}: {e}", bin = bin.display(), e))?;
     let deadline = Instant::now() + HOST_START;
     while Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(200));
@@ -218,20 +219,20 @@ fn ensure_host() -> Result<(), String> {
             if host_running() {
                 return Ok(());
             }
-            return Err(format!("The stream host exited ({status}); see {}", cache_dir().join("mirror-host.log").display()));
+            return Err(tr!("The stream host exited ({status}); see {log}", status, log = cache_dir().join("mirror-host.log").display()));
         }
     }
     std::thread::spawn(move || child.wait());
-    Err("The stream host did not start in time".into())
+    Err(tr!("The stream host did not start in time").into())
 }
 
 fn reply_result(reply: Option<Value>) -> Result<String, String> {
-    let r = reply.ok_or("The stream host did not answer")?;
+    let r = reply.ok_or(tr!("The stream host did not answer"))?;
     let msg = r.get("message").and_then(Value::as_str).unwrap_or_default().to_owned();
     if r.get("ok").and_then(Value::as_bool) == Some(true) {
         Ok(msg)
     } else {
-        Err(if msg.is_empty() { "The stream host refused the request".into() } else { msg })
+        Err(if msg.is_empty() { tr!("The stream host refused the request").into() } else { tr_msg(&msg) })
     }
 }
 
@@ -286,11 +287,11 @@ fn fetch_apps() -> Result<Vec<App>, String> {
         .args(["--list-apps", "--json"])
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("Could not run {}: {e}", bin.display()))?;
+        .map_err(|e| tr!("Could not run {bin}: {e}", bin = bin.display(), e))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("could not get the app list");
-        return Err(line.trim_start_matches("Error: ").to_owned());
+        let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(tr!("could not get the app list"));
+        return Err(tr_msg(line.trim_start_matches("Error: ")));
     }
     // stdout is the JSON array on its last non-empty line.
     let text = String::from_utf8_lossy(&out.stdout);
@@ -298,7 +299,7 @@ fn fetch_apps() -> Result<Vec<App>, String> {
         .rev()
         .find(|l| l.trim_start().starts_with('['))
         .and_then(parse_apps)
-        .ok_or_else(|| "Unexpected --list-apps output".into())
+        .ok_or_else(|| tr!("Unexpected --list-apps output").into())
 }
 
 /// How long to wait after a change in the icon cache dir before re-resolving (icons arrive in bursts).
@@ -358,8 +359,8 @@ struct AppsState {
 
 impl AppsPage {
     pub fn build(toasts: &adw::ToastOverlay) -> (Rc<Self>, gtk::Widget) {
-        let search = gtk::SearchEntry::builder().hexpand(true).placeholder_text("Search apps").build();
-        let refresh = gtk::Button::builder().label("Refresh").tooltip_text("Reload the app list from the phone").valign(gtk::Align::Center).build();
+        let search = gtk::SearchEntry::builder().hexpand(true).placeholder_text(tr!("Search apps")).build();
+        let refresh = gtk::Button::builder().label(tr!("Refresh")).tooltip_text(tr!("Reload the app list from the phone")).valign(gtk::Align::Center).build();
         let spinner = adw::Spinner::builder().visible(false).build();
         let bar = gtk::Box::builder().spacing(8).build();
         bar.append(&search);
@@ -369,8 +370,8 @@ impl AppsPage {
         let bar_clamp = adw::Clamp::builder().maximum_size(760).tightening_threshold(760).child(&bar).build();
 
         let running = adw::PreferencesGroup::builder()
-            .title("Running")
-            .description("Phone apps open in their own windows")
+            .title(tr!("Running"))
+            .description(tr!("Phone apps open in their own windows"))
             .visible(false)
             .build();
 
@@ -384,7 +385,7 @@ impl AppsPage {
             .row_spacing(8)
             .build();
         let recent_group = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).visible(false).build();
-        recent_group.append(&gtk::Label::builder().label("Recent").xalign(0.0).css_classes(["heading"]).build());
+        recent_group.append(&gtk::Label::builder().label(tr!("Recent")).xalign(0.0).css_classes(["heading"]).build());
         recent_group.append(&recent_flow);
 
         // Recent on your phone: the phone's Recents, opened here in their own windows.
@@ -397,10 +398,10 @@ impl AppsPage {
             .row_spacing(8)
             .build();
         let phone_group = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).visible(false).build();
-        phone_group.append(&gtk::Label::builder().label("Recent on your phone").xalign(0.0).css_classes(["heading"]).build());
+        phone_group.append(&gtk::Label::builder().label(tr!("Recent on your phone")).xalign(0.0).css_classes(["heading"]).build());
         phone_group.append(
             &gtk::Label::builder()
-                .label("Continue an app you were using on the phone in its own window here.")
+                .label(tr!("Continue an app you were using on the phone in its own window here."))
                 .xalign(0.0)
                 .wrap(true)
                 .css_classes(["dim-label", "caption"])
@@ -419,7 +420,7 @@ impl AppsPage {
             .hexpand(true)
             .build();
         let all_group = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
-        all_group.append(&gtk::Label::builder().label("All apps").xalign(0.0).css_classes(["heading"]).build());
+        all_group.append(&gtk::Label::builder().label(tr!("All apps")).xalign(0.0).css_classes(["heading"]).build());
         all_group.append(&flow);
 
         let column = gtk::Box::builder()
@@ -440,10 +441,10 @@ impl AppsPage {
 
         let empty = adw::StatusPage::builder()
             .icon_name("view-app-grid-symbolic")
-            .title("No App List Yet")
-            .description("Connect the phone, then load its apps to open them in their own windows.")
+            .title(tr!("No App List Yet"))
+            .description(tr!("Connect the phone, then load its apps to open them in their own windows."))
             .build();
-        let load = gtk::Button::builder().label("Load Apps").css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
+        let load = gtk::Button::builder().label(tr!("Load Apps")).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
         empty.set_child(Some(&load));
         let stack = gtk::Stack::new();
         stack.add_named(&empty, Some("empty"));
@@ -582,18 +583,18 @@ impl AppsPage {
         self.spinner.set_visible(st.fetching);
         self.stack.set_visible_child_name(if st.apps.is_empty() { "empty" } else { "list" });
         self.search.set_placeholder_text(Some(&match st.apps.len() {
-            0 => "Search apps".to_owned(),
-            n => format!("Search {n} apps"),
+            0 => tr!("Search apps").to_owned(),
+            n => tr!("Search {n} apps", n),
         }));
         if let Some(load) = self.empty.child() {
             load.set_sensitive(st.connected && !st.fetching);
         }
         self.empty.set_description(Some(if st.fetching {
-            "Asking the phone for its apps…"
+            tr!("Asking the phone for its apps…")
         } else if st.connected {
-            "Load the phone's apps to open them in their own windows."
+            tr!("Load the phone's apps to open them in their own windows.")
         } else {
-            "Connect the phone, then load its apps to open them in their own windows."
+            tr!("Connect the phone, then load its apps to open them in their own windows.")
         }));
     }
 
@@ -608,7 +609,7 @@ impl AppsPage {
         self.update_controls();
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(fetch_apps).await.unwrap_or_else(|_| Err("app list thread failed".into()));
+            let result = gio::spawn_blocking(fetch_apps).await.unwrap_or_else(|_| Err(tr!("app list thread failed").into()));
             let Some(p) = weak.upgrade() else { return };
             {
                 let mut st = p.state.borrow_mut();
@@ -670,7 +671,7 @@ impl AppsPage {
             .css_classes(["caption"])
             .build();
         inner.append(&name);
-        let tooltip = if app.work { format!("{} · work profile", app.pkg) } else { app.pkg.clone() };
+        let tooltip = if app.work { tr!("{pkg} · work profile", pkg = app.pkg) } else { app.pkg.clone() };
         let button = gtk::Button::builder().css_classes(["flat", "sc-tile"]).tooltip_text(&tooltip).child(&inner).build();
         let weak = Rc::downgrade(self);
         let app = app.clone();
@@ -785,25 +786,25 @@ impl AppsPage {
 
     fn launch(self: &Rc<Self>, app: &App, button: &gtk::Button) {
         if !self.state.borrow().connected {
-            self.toast("The phone is not connected");
+            self.toast(tr!("The phone is not connected"));
             return;
         }
         self.remember_recent(&app.pkg);
         button.set_sensitive(false);
-        self.toast(&format!("Opening {}…", app.name));
+        self.toast(&tr!("Opening {name}…", name = app.name));
         let (pkg, cmp, name) = (app.pkg.clone(), app.cmp.clone(), app.name.clone());
         let weak = Rc::downgrade(self);
         let button = button.downgrade();
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(move || launch(&pkg, cmp.as_deref()))
                 .await
-                .unwrap_or_else(|_| Err("launch thread failed".into()));
+                .unwrap_or_else(|_| Err(tr!("launch thread failed").into()));
             if let Some(b) = button.upgrade() {
                 b.set_sensitive(true);
             }
             let Some(p) = weak.upgrade() else { return };
             if let Err(e) = result {
-                p.toast(&format!("Could not open {name}: {e}"));
+                p.toast(&tr!("Could not open {name}: {e}", name, e));
             }
             p.poll_soon();
         });
@@ -812,7 +813,7 @@ impl AppsPage {
     fn close_session(self: &Rc<Self>, sid: i64) {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(move || close(sid)).await.unwrap_or_else(|_| Err("close thread failed".into()));
+            let result = gio::spawn_blocking(move || close(sid)).await.unwrap_or_else(|_| Err(tr!("close thread failed").into()));
             let Some(p) = weak.upgrade() else { return };
             if let Err(e) = result {
                 p.toast(&e);
@@ -871,13 +872,13 @@ impl AppsPage {
         for s in &list {
             let name = st.apps.iter().find(|a| a.pkg == s.pkg).map(|a| a.name.clone());
             let title = match (s.pkg.as_str(), s.title.as_deref().filter(|t| !t.is_empty())) {
-                ("mirror", _) => "Phone screen".to_owned(),
-                (_, Some(t)) => t.trim_end_matches(" — Phone").to_owned(),
+                ("mirror", _) => tr!("Phone screen").to_owned(),
+                (_, Some(t)) => t.trim_end_matches(tr!(" — Phone")).trim_end_matches(" — Phone").to_owned(),
                 _ => name.unwrap_or_else(|| s.pkg.clone()),
             };
             let row = adw::ActionRow::builder()
                 .title(&title)
-                .subtitle(if s.pkg == "mirror" { "Screen mirror".to_owned() } else { s.pkg.clone() })
+                .subtitle(if s.pkg == "mirror" { tr!("Screen mirror").to_owned() } else { s.pkg.clone() })
                 .use_markup(false)
                 .build();
             if s.pkg == "mirror" {
@@ -894,7 +895,7 @@ impl AppsPage {
             }
             let close_btn = gtk::Button::builder()
                 .icon_name("window-close-symbolic")
-                .tooltip_text("Close this window")
+                .tooltip_text(tr!("Close this window"))
                 .valign(gtk::Align::Center)
                 .css_classes(["flat", "circular"])
                 .build();

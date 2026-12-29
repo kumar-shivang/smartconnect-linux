@@ -10,6 +10,7 @@ for the documentation and privacy rules every change follows.
 - [Running things locally](#running-things-locally)
 - [How helpers implement services](#how-helpers-implement-services)
 - [Adding a service](#adding-a-service)
+- [Translations](#translations)
 - [Protocol pitfalls](#protocol-pitfalls)
 - [Debugging](#debugging)
 
@@ -48,12 +49,14 @@ smartconnect-linux/
 ├── fex/                  smartconnect-fex: client for the phone's fex transfer server (lib + CLI)
 ├── rtc/                  smartconnect-rtc: the answering side of the phone's H.264 WebRTC video,
 │                         shared by the stream viewer and the webcam helper (lib)
+├── i18n/                 smartconnect-i18n: translations (lib); the catalogues are in i18n/po/
 ├── gui/                  smartconnect-gui: GTK4/libadwaita app
 ├── noctalia-plugin/      Noctalia Shell plugin (QML)
 ├── desktop/              reply.qml (embedded into the daemon); mirror_prototype.py (old Python
 │                         prototype of the viewer, superseded by mirror/)
 ├── packaging/            install.sh, uninstall.sh, systemd user unit, launcher + icon,
-│                         arch/PKGBUILD
+│                         arch/PKGBUILD, rpm/ (spec), appimage/
+├── build-rpm.sh          builds the RPM packages into dist/
 ├── docs/                 user and developer documentation; docs/protocol/ = wire protocol
 ├── .notes/               design log: what / how / why for each change (index.md)
 └── CLAUDE.md             the project rules (documentation + privacy), also for coding agents
@@ -74,6 +77,7 @@ app are members. They share one `Cargo.lock` and one target directory:
 | `smartconnect-files` | `files/` | `smartconnect-files` | a C compiler (`ring`). `fuser` is built without default features, so no libfuse headers; `fusermount3` (fuse3) is needed at run time only |
 | `smartconnect-fex` | `fex/` | `smartconnect-fex` (and the `smartconnect_fex` library the daemon links) | a C compiler (`ring`) |
 | `smartconnect-rtc` | `rtc/` | a library, no program: the viewer and the webcam helper link it | GStreamer (webrtc) |
+| `smartconnect-i18n` | `i18n/` | a library, no program: the daemon, the viewer, the display helper and the GTK app link it | none |
 | `smartconnect-gui` | `gui/` | `smartconnect-gui` | GTK 4.18+, libadwaita 1.7+ |
 
 ```sh
@@ -115,6 +119,7 @@ What the tests cover:
 | `mirror/` | Unit tests for offer trimming, invite handling (repeated, headless action clicks, phone-view invites), window resize requests and ICE candidate selection. |
 | `webcam/` | Unit tests for the message shapes, offer parsing and trimming, candidate filtering and loopback device selection. |
 | `gui/` | Unit tests for display options ↔ helper flags, `display.json`/`gui.json`, session log parsing, a stand-in display session (start, detect, stop) and the helper lookup order. |
+| `i18n/` | Locale choice, the `.po` reader, runtime message matching, and `tests/catalog.rs`: every text in the sources is translated, placeholders match, nothing is left over, the plugin's JSON is current. |
 | `crosscontrol/` | No automated tests yet. |
 
 None of these replace a test against a real phone: say in the PR what you tried on a device.
@@ -222,12 +227,54 @@ Notes:
    error if it can't be started, so the phone doesn't just time out.
 6. **Front-end hooks:** new control commands go in `control.rs` (`json_command`) and must be
    documented in [control-socket-api.md](control-socket-api.md). GTK and Noctalia controls go in
-   `gui/` and `noctalia-plugin/`.
+   `gui/` and `noctalia-plugin/`, with their texts [translated](#translations).
 7. **Tests:** unit tests for message shapes and parsing, plus a handshake test if the session
    changes.
 8. **Documentation, in the same change:** a `.notes/<feature>.md` entry (what/how/why) plus a line
    in `.notes/index.md`, the feature's section in [usage.md](usage.md) with its verification
    status, the README feature matrix, and a line in `CHANGELOG.md` under `[Unreleased]`.
+
+## Translations
+
+The English text in the source is the key, and what shows when a translation is missing. Catalogues
+are gettext files, `i18n/po/<locale>.po`, compiled into the binaries, so there is nothing to install.
+
+**Adding or changing a text**
+
+| Where | How |
+|---|---|
+| Rust, a literal | `tr!("Connect")`, or with values `tr!("Could not start {bin}: {e}", bin = path.display(), e)` |
+| Rust, a counted text | `trn!("1 file", "{n} files", count)` |
+| Rust, a `const` table | `mark!("Weak")` in the table, `gettext(text)` where it is shown |
+| Text from another program (a control-socket reply, a helper's error) | leave it in English at the source, add it to `i18n/src/messages.rs`, show it with `tr_msg(&text)` |
+| Noctalia plugin | `SmartConnect.tr("Battery")`, `SmartConnect.trMsg(text)` for daemon replies and status texts |
+
+Then:
+
+```sh
+UPDATE_I18N=1 cargo test -p smartconnect-i18n --test catalog   # adds new texts, drops unused ones
+$EDITOR i18n/po/pt_BR.po                                       # fill the empty msgstr
+UPDATE_I18N=1 cargo test -p smartconnect-i18n --test catalog   # passes; writes the plugin's JSON
+```
+
+`cargo test` fails while a text is untranslated, a placeholder differs or the plugin's
+`i18n/<language>.json` is out of date. Those JSON files are generated: edit the `.po`.
+
+**Keep in English:** logs, `--help`, command-line output and `message` in control-socket replies. The
+front-ends and people's scripts parse them. Programs call `smartconnect_i18n::init()` first thing in
+`main`; without it (unit tests) every text stays English.
+
+**Desktop entries** (`packaging/*.desktop`, the autostart entries in `gui/src/lifecycle.rs` and
+`packaging/appimage/AppRun.sh`) hold their translations themselves, as `Name[pt_BR]=` lines next to the
+English ones. `cargo test` fails when one is missing.
+
+**Adding a language**
+
+1. Create `i18n/po/<locale>.po` with the header of `pt_BR.po` (change `Language` and `Plural-Forms`).
+2. List it in `CATALOGS` in `i18n/src/lib.rs` (with its plural rule) and in `i18n/tests/catalog.rs`
+   (with Noctalia's code for the language). The reader and the test handle up to two plural forms.
+3. Add its lines to the desktop entries, and the *Send to phone* script name to `packaging/common.sh`.
+4. Run the commands above.
 
 ## Protocol pitfalls
 

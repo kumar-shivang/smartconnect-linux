@@ -36,11 +36,20 @@ Item {
 
   function signalText(level) {
     if (level === undefined || level === null) return "—";
-    return ["None", "Very weak", "Weak", "Fair", "Good", "Excellent"][Math.max(0, Math.min(5, level))];
+    return [SmartConnect.tr("None"), SmartConnect.tr("Very weak"), SmartConnect.tr("Weak"), SmartConnect.tr("Fair"), SmartConnect.tr("Good"), SmartConnect.tr("Excellent")][Math.max(0, Math.min(5, level))];
   }
 
-  function capitalized(s) {
-    return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+  function edgeText(edge) {
+    return ({ right: SmartConnect.tr("Right edge"), left: SmartConnect.tr("Left edge"), top: SmartConnect.tr("Top edge"), bottom: SmartConnect.tr("Bottom edge") })[edge] || edge;
+  }
+
+  function edgeHint(edge) {
+    return ({
+      right: SmartConnect.tr("Move the mouse past the right edge to control the phone"),
+      left: SmartConnect.tr("Move the mouse past the left edge to control the phone"),
+      top: SmartConnect.tr("Move the mouse past the top edge to control the phone"),
+      bottom: SmartConnect.tr("Move the mouse past the bottom edge to control the phone")
+    })[edge] || "";
   }
 
   function cycleCrossEdge() {
@@ -54,8 +63,8 @@ Item {
 
   readonly property bool displayMirror: SmartConnect.displayConfig.mode === "mirror"
   readonly property string displayOption: displayMirror
-    ? "Duplicate"
-    : "Extend · " + Math.round((SmartConnect.displayConfig.displayScale ?? 2) * 100) + " %"
+    ? SmartConnect.tr("Duplicate")
+    : SmartConnect.tr("Extend") + " · " + Math.round((SmartConnect.displayConfig.displayScale ?? 2) * 100) + " %"
 
   // Quick-settings style tile: an icon and a title, plus an optional option chip ("Right edge")
   // that changes a setting without starting the feature. `available` (not `enabled`) gates the
@@ -199,7 +208,7 @@ Item {
         }
         NIconButton {
           icon: "qrcode"
-          tooltipText: SmartConnect.showPairing ? "Back" : "Pair a new phone"
+          tooltipText: SmartConnect.showPairing ? SmartConnect.tr("Back") : SmartConnect.tr("Pair a new phone")
           onClicked: {
             if (SmartConnect.showPairing) SmartConnect.showPairing = false;
             else SmartConnect.pairNewPhone();
@@ -216,9 +225,9 @@ Item {
           id: downCol
           anchors.fill: parent
           anchors.margins: Style.marginM
-          NText { text: "smartconnectd is not running"; font.weight: Style.fontWeightBold; color: Color.mError }
+          NText { text: SmartConnect.tr("smartconnectd is not running"); font.weight: Style.fontWeightBold; color: Color.mError }
           NText {
-            text: "Start the daemon, then this panel connects automatically."
+            text: SmartConnect.tr("Start the daemon, then this panel connects automatically.")
             color: Color.mOnSurfaceVariant
             wrapMode: Text.Wrap
             Layout.fillWidth: true
@@ -236,7 +245,7 @@ Item {
           anchors.margins: Style.marginM
           spacing: Style.marginM
           NText {
-            text: "Scan with Smart Connect on the phone (+ → Scan QR code)"
+            text: SmartConnect.tr("Scan with Smart Connect on the phone (+ → Scan QR code)")
             color: Color.mOnSurface
             wrapMode: Text.Wrap
             Layout.fillWidth: true
@@ -296,7 +305,7 @@ Item {
             spacing: Style.marginXS
 
             NText {
-              text: SmartConnect.paired ? SmartConnect.phoneName : "No phone paired"
+              text: SmartConnect.paired ? SmartConnect.phoneName : SmartConnect.tr("No phone paired")
               pointSize: Style.fontSizeL
               font.weight: Style.fontWeightBold
               color: Color.mOnSurface
@@ -315,7 +324,7 @@ Item {
                 color: SmartConnect.connected ? Color.mPrimary : Color.mOutline
               }
               NText {
-                text: SmartConnect.connected ? "Connected over Wi-Fi" : (SmartConnect.paired ? "Disconnected" : "Use the QR button to pair")
+                text: SmartConnect.connected ? SmartConnect.tr("Connected over Wi-Fi") : (SmartConnect.paired ? SmartConnect.tr("Disconnected") : SmartConnect.tr("Use the QR button to pair"))
                 color: SmartConnect.connected ? Color.mPrimary : Color.mOnSurfaceVariant
               }
             }
@@ -328,10 +337,10 @@ Item {
 
               Repeater {
                 model: [
-                  { icon: SmartConnect.batteryIcon(), text: SmartConnect.battery >= 0 ? SmartConnect.battery + "%" + (SmartConnect.charging ? " ⚡" : "") : "—", show: true, tip: "Battery" },
-                  { icon: "wifi", text: SmartConnect.status.wifi ? root.signalText(SmartConnect.status.wifiSignal) : "Off", show: true, tip: "Phone Wi-Fi" },
-                  { icon: "antenna-bars-5", text: root.signalText(SmartConnect.status.cellSignal), show: true, tip: "Mobile signal" },
-                  { icon: "message", text: String(SmartConnect.status.unread ?? 0), show: (SmartConnect.status.unread ?? -1) >= 0, tip: "Unread messages" }
+                  { icon: SmartConnect.batteryIcon(), text: SmartConnect.battery >= 0 ? SmartConnect.battery + "%" + (SmartConnect.charging ? " ⚡" : "") : "—", show: true, tip: SmartConnect.tr("Battery") },
+                  { icon: "wifi", text: SmartConnect.status.wifi ? root.signalText(SmartConnect.status.wifiSignal) : SmartConnect.tr("Off"), show: true, tip: SmartConnect.tr("Phone Wi-Fi") },
+                  { icon: "antenna-bars-5", text: root.signalText(SmartConnect.status.cellSignal), show: true, tip: SmartConnect.tr("Mobile signal") },
+                  { icon: "message", text: String(SmartConnect.status.unread ?? 0), show: (SmartConnect.status.unread ?? -1) >= 0, tip: SmartConnect.tr("Unread messages") }
                 ]
                 delegate: Rectangle {
                   required property var modelData
@@ -378,12 +387,12 @@ Item {
           Layout.preferredWidth: actionsGrid.tileWidth
           Layout.fillHeight: true
           icon: SmartConnect.mirroring ? "screen-share-off" : "screen-share"
-          title: SmartConnect.mirroring ? "Stop mirroring" : "Mirror screen"
-          option: "Phone → this PC"
+          title: SmartConnect.mirroring ? SmartConnect.tr("Stop mirroring") : SmartConnect.tr("Mirror screen")
+          option: SmartConnect.tr("Phone → this PC")
           optionAvailable: false
           active: SmartConnect.mirroring
           available: SmartConnect.connected || SmartConnect.mirroring
-          tooltipText: SmartConnect.mirroring ? "Close the phone-screen window" : "Show the phone's screen in a window here"
+          tooltipText: SmartConnect.mirroring ? SmartConnect.tr("Close the phone-screen window") : SmartConnect.tr("Show the phone's screen in a window here")
           onActivated: SmartConnect.toggleMirror(root.pluginApi?.pluginSettings?.mirrorBinary ?? "")
         }
 
@@ -392,15 +401,15 @@ Item {
           Layout.preferredWidth: actionsGrid.tileWidth
           Layout.fillHeight: true
           icon: SmartConnect.crossControlling ? "mouse-off" : "mouse"
-          title: SmartConnect.crossControlling ? "Stop Cross Control" : "Cross Control"
-          option: root.capitalized(root.crossEdge) + " edge"
+          title: SmartConnect.crossControlling ? SmartConnect.tr("Stop Cross Control") : SmartConnect.tr("Cross Control")
+          option: root.edgeText(root.crossEdge)
           optionIcon: ({ right: "arrow-bar-right", left: "arrow-bar-left", top: "arrow-bar-up", bottom: "arrow-bar-down" })[root.crossEdge] || "arrow-bar-right"
           optionAvailable: !SmartConnect.crossControlling
-          optionTooltip: "Screen edge that leads to the phone (click to change)"
+          optionTooltip: SmartConnect.tr("Screen edge that leads to the phone (click to change)")
           active: SmartConnect.crossControlling
           available: SmartConnect.connected || SmartConnect.crossControlling
-          tooltipText: SmartConnect.crossControlling ? "Give the mouse and keyboard back to this PC"
-                                                     : "Move the mouse past the " + root.crossEdge + " edge to control the phone"
+          tooltipText: SmartConnect.crossControlling ? SmartConnect.tr("Give the mouse and keyboard back to this PC")
+                                                     : root.edgeHint(root.crossEdge)
           onActivated: SmartConnect.toggleCross(root.crossEdge)
           onOptionActivated: root.cycleCrossEdge()
         }
@@ -410,17 +419,17 @@ Item {
           Layout.preferredWidth: actionsGrid.tileWidth
           Layout.fillHeight: true
           icon: SmartConnect.displayRunning ? "cast-off" : "cast"
-          title: SmartConnect.displayRunning ? "Stop phone display" : "Phone as display"
+          title: SmartConnect.displayRunning ? SmartConnect.tr("Stop phone display") : SmartConnect.tr("Phone as display")
           option: root.displayOption
           optionIcon: root.displayMirror ? "copy" : "columns-2"
           optionAvailable: !SmartConnect.displayRunning && SmartConnect.displayBusy === ""
-          optionTooltip: root.displayMirror ? "Duplicate: this PC's screen on the phone. Click for Extend (more options in Settings)."
-                                            : "Extend: the phone is a second monitor. Click for Duplicate (more options in Settings)."
+          optionTooltip: root.displayMirror ? SmartConnect.tr("Duplicate: this PC's screen on the phone. Click for Extend (more options in Settings).")
+                                            : SmartConnect.tr("Extend: the phone is a second monitor. Click for Duplicate (more options in Settings).")
           active: SmartConnect.displayRunning
           available: SmartConnect.displayBusy === "" && !SmartConnect.displayRestart
                      && (SmartConnect.connected || SmartConnect.displayRunning)
-          tooltipText: SmartConnect.displayRunning ? "Stop showing this PC's screen on the phone"
-                     : (root.displayMirror ? "Show this PC's screen on the phone" : "Use the phone as a second monitor")
+          tooltipText: SmartConnect.displayRunning ? SmartConnect.tr("Stop showing this PC's screen on the phone")
+                     : (root.displayMirror ? SmartConnect.tr("Show this PC's screen on the phone") : SmartConnect.tr("Use the phone as a second monitor"))
           onActivated: SmartConnect.displayCommand("toggle", root.displayBinary)
           onOptionActivated: SmartConnect.saveDisplayConfig({ mode: root.displayMirror ? "extend" : "mirror" })
         }
@@ -430,33 +439,33 @@ Item {
           Layout.preferredWidth: actionsGrid.tileWidth
           Layout.fillHeight: true
           icon: SmartConnect.connected ? "plug-connected-x" : "plug-connected"
-          title: SmartConnect.busy ? "Working…" : (SmartConnect.connected ? "Disconnect" : "Connect")
-          option: SmartConnect.connected ? "Wi-Fi" : "Wi-Fi or Bluetooth"
+          title: SmartConnect.busy ? SmartConnect.tr("Working…") : (SmartConnect.connected ? SmartConnect.tr("Disconnect") : SmartConnect.tr("Connect"))
+          option: SmartConnect.connected ? "Wi-Fi" : SmartConnect.tr("Wi-Fi or Bluetooth")
           optionAvailable: false
           available: !SmartConnect.busy
-          tooltipText: SmartConnect.connected ? "Disconnect the phone (it stays paired)" : "Reconnect to the phone"
+          tooltipText: SmartConnect.connected ? SmartConnect.tr("Disconnect the phone (it stays paired)") : SmartConnect.tr("Reconnect to the phone")
           onActivated: SmartConnect.connected ? SmartConnect.disconnectPhone() : SmartConnect.connectPhone()
         }
 
         // Full-width third row: mount the phone's storage as a read-only folder. The chip shows the
-        // target folder while unmounted, "Mounting…" while it handshakes, and a clickable "Open"
+        // target folder while unmounted, SmartConnect.tr("Mounting…") while it handshakes, and a clickable SmartConnect.tr("Open")
         // once mounted (the tile itself then unmounts). Available while the phone is connected, and
         // while a mount is live so it can still be unmounted after the phone drops.
         ActionTile {
           Layout.fillWidth: true
           Layout.columnSpan: 2
           icon: SmartConnect.filesMounted ? "folder-open" : "folder"
-          title: SmartConnect.filesMounted ? "Unmount files" : "Phone files"
-          option: SmartConnect.filesMounted ? "Open"
-                 : (SmartConnect.filesMounting ? "Mounting…" : root.filesDirLabel)
+          title: SmartConnect.filesMounted ? SmartConnect.tr("Unmount files") : SmartConnect.tr("Phone files")
+          option: SmartConnect.filesMounted ? SmartConnect.tr("Open")
+                 : (SmartConnect.filesMounting ? SmartConnect.tr("Mounting…") : root.filesDirLabel)
           optionIcon: SmartConnect.filesMounted ? "external-link" : "folder"
           optionAvailable: SmartConnect.filesMounted
-          optionTooltip: SmartConnect.filesMounted ? "Open the mounted folder in your file manager" : ""
+          optionTooltip: SmartConnect.filesMounted ? SmartConnect.tr("Open the mounted folder in your file manager") : ""
           active: SmartConnect.filesMounted
           available: SmartConnect.connected || SmartConnect.filesMounting || SmartConnect.filesMounted
-          tooltipText: SmartConnect.filesMounted ? "Unmount the phone's storage (" + root.filesDirLabel + ")"
-                     : (SmartConnect.filesMounting ? "Mounting the phone's storage…"
-                       : "Mount the phone's storage as a read-only folder at " + root.filesDirLabel)
+          tooltipText: SmartConnect.filesMounted ? SmartConnect.tr("Unmount the phone's storage ({dir})", { dir: root.filesDirLabel })
+                     : (SmartConnect.filesMounting ? SmartConnect.tr("Mounting the phone's storage…")
+                       : SmartConnect.tr("Mount the phone's storage as a folder at {dir}", { dir: root.filesDirLabel }))
           onActivated: SmartConnect.toggleFiles(root.filesBinary, root.filesDirLabel)
           onOptionActivated: SmartConnect.openFiles(root.filesBinary, root.filesDirLabel)
         }
@@ -479,7 +488,7 @@ Item {
           delegate: NText {
             required property var modelData
             visible: modelData.text !== ""
-            text: modelData.text
+            text: SmartConnect.trMsg(modelData.text)
             color: modelData.error ? Color.mError : Color.mOnSurfaceVariant
             pointSize: Style.fontSizeS
             wrapMode: Text.Wrap
@@ -493,7 +502,7 @@ Item {
       // Recent phone notifications, with inline reply for apps that accept replies
       NText {
         visible: notifBox.visible
-        text: "Notifications"
+        text: SmartConnect.tr("Notifications")
         font.weight: Style.fontWeightSemiBold
         color: Color.mOnSurfaceVariant
         Layout.topMargin: Style.marginXS
@@ -533,14 +542,14 @@ Item {
               // Per-app mute of the desktop popups; shown pressed while the app is muted.
               NIconButton {
                 readonly property bool muted: SmartConnect.isMuted(item.modelData.pkg ?? "")
-                readonly property string appLabel: item.modelData.app || "this app"
+                readonly property string appLabel: item.modelData.app || SmartConnect.tr("this app")
                 visible: !!item.modelData.pkg
                 baseSize: Style.baseWidgetSize * 0.75
                 icon: "bell-off"
                 colorBg: muted ? Color.mPrimary : Color.smartAlpha(Color.mSurfaceVariant)
                 colorFg: muted ? Color.mOnPrimary : Color.mPrimary
-                tooltipText: muted ? appLabel + " is muted: no desktop popups. Click to unmute"
-                                   : "Mute " + appLabel + ": no desktop popups from it"
+                tooltipText: muted ? SmartConnect.tr("{app} is muted: no desktop popups. Click to unmute", { app: appLabel })
+                                   : SmartConnect.tr("Mute {app}: no desktop popups from it", { app: appLabel })
                 onClicked: SmartConnect.setAppMuted(item.modelData.pkg, !muted)
               }
             }
@@ -559,7 +568,7 @@ Item {
               NTextInput {
                 id: replyInput
                 Layout.fillWidth: true
-                placeholderText: "Reply…"
+                placeholderText: SmartConnect.tr("Reply…")
                 showClearButton: false
                 Component.onCompleted: if (SmartConnect.replyKey === item.modelData.key) inputItem.forceActiveFocus()
                 Connections {
@@ -579,7 +588,7 @@ Item {
               NIconButton {
                 id: sendButton
                 icon: "send"
-                tooltipText: "Send reply"
+                tooltipText: SmartConnect.tr("Send reply")
                 onClicked: {
                   SmartConnect.reply(item.modelData.key, replyInput.text);
                   replyInput.text = "";

@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Smart Connect phone display
+Name[pt_BR]=Tela no celular do Smart Connect
 Comment=Helper that shows this PC's screen on the phone (started by Smart Connect, not from a menu)
+Comment[pt_BR]=Auxiliar que mostra a tela deste PC no celular (iniciado pelo Smart Connect, não por um menu)
 Exec=smartconnect-display
 Icon=dev.smartconnect.Linux
 Terminal=false

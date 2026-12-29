@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Send to phone
+Name[pt_BR]=Enviar para o celular
 Comment=Send files to the phone connected with Smart Connect
+Comment[pt_BR]=Envia arquivos para o celular conectado pelo Smart Connect
 Icon=dev.smartconnect.Linux
 Exec=smartconnectd send --notify %F
 Terminal=false

@@ -19,5 +19,6 @@ mod opts;
 mod session;
 
 fn main() -> anyhow::Result<()> {
+    smartconnect_i18n::init();
     session::run()
 }

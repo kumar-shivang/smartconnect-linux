@@ -70,7 +70,7 @@ impl LastDevice {
 
     /// "last connected 5 min ago", or `None` when never seen.
     pub fn last_seen(&self) -> Option<String> {
-        self.last_connected.map(|t| format!("last connected {}", relative(t, now_secs())))
+        self.last_connected.map(|t| tr!("last connected {when}", when = relative(t, now_secs())))
     }
 }
 
@@ -128,11 +128,11 @@ pub fn now_secs() -> u64 {
 pub fn relative(then: u64, now: u64) -> String {
     let d = now.saturating_sub(then);
     match d {
-        0..=59 => "just now".to_owned(),
-        60..=3599 => format!("{} min ago", d / 60),
-        3600..=86_399 => format!("{} h ago", d / 3600),
-        86_400..=172_799 => "yesterday".to_owned(),
-        _ => format!("{} days ago", d / 86_400),
+        0..=59 => tr!("just now").to_owned(),
+        60..=3599 => tr!("{n} min ago", n = d / 60),
+        3600..=86_399 => tr!("{n} h ago", n = d / 3600),
+        86_400..=172_799 => tr!("yesterday").to_owned(),
+        _ => tr!("{n} days ago", n = d / 86_400),
     }
 }
 

@@ -8,6 +8,7 @@
 //! invites the stream with svc 15 cmd 2 `{pkg: "mirror"|"desktop"|"mobile"}`.
 
 use serde_json::{Value, json};
+use smartconnect_i18n::tr;
 
 /// Service-15 packages of view sessions (`appstream.a.y()` on the phone).
 pub fn is_view_pkg(pkg: &str) -> bool {
@@ -27,9 +28,9 @@ pub fn view_pkg(view: i64) -> Option<&'static str> {
 /// Window title of a view session.
 pub fn title(pkg: &str) -> Option<&'static str> {
     match pkg {
-        "mirror" => Some("Phone — Smart Connect"),
-        "desktop" => Some("Mobile desktop — Smart Connect"),
-        "mobile" => Some("Virtual phone — Smart Connect"),
+        "mirror" => Some(tr!("Phone — Smart Connect")),
+        "desktop" => Some(tr!("Mobile desktop — Smart Connect")),
+        "mobile" => Some(tr!("Virtual phone — Smart Connect")),
         _ => None,
     }
 }

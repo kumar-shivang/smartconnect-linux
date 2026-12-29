@@ -1,5 +1,8 @@
 //! Smart Connect for Linux: GTK4/libadwaita front-end for `smartconnectd`.
 
+#[macro_use]
+extern crate smartconnect_i18n;
+
 mod apps;
 mod bluetooth_playback;
 mod daemon;
@@ -47,6 +50,7 @@ picture.qr { background: white; border-radius: 12px; padding: 12px; }
 ";
 
 fn main() -> glib::ExitCode {
+    smartconnect_i18n::init();
     // `--background` starts the app hidden (tray only), for the autostart entry. GApplication never
     // sees the flag: we strip it and forward the rest of argv.
     let mut forwarded: Vec<String> = Vec::new();
@@ -64,7 +68,7 @@ fn main() -> glib::ExitCode {
         .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
     app.add_main_option("playback", glib::Char(0), glib::OptionFlags::NONE,
-        glib::OptionArg::None, "Open Smart Connect playback settings", None);
+        glib::OptionArg::None, tr!("Open Smart Connect playback settings"), None);
     app.connect_command_line(|app, line| {
         if line.options_dict().contains("playback") {
             playback::show(app.upcast_ref());

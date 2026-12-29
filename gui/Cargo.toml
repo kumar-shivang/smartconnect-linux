@@ -10,6 +10,7 @@ name = "smartconnect-gui"
 path = "src/main.rs"
 
 [dependencies]
+smartconnect-i18n = { path = "../i18n" }
 gtk = { package = "gtk4", version = "0.10", features = ["v4_18"] }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_7"] }
 serde = { version = "1", features = ["derive"] }

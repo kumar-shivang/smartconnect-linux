@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::{gio, glib};
 
+use smartconnect_i18n::{gettext, tr_msg};
 use crate::mirror::binary;
 use crate::prefs;
 use crate::share::ShareSection;
@@ -43,10 +44,10 @@ const MOUNT_GRACE: Duration = Duration::from_millis(2500);
 /// Quick-folder shortcuts: label and the relative subpaths to try under the mount, in order. The
 /// first one that exists is opened; a shortcut with no existing folder is hidden.
 const QUICK: [(&str, &[&str]); 4] = [
-    ("Camera", &["DCIM/Camera", "DCIM"]),
-    ("Screenshots", &["Pictures/Screenshots", "DCIM/Screenshots", "Screenshots"]),
-    ("Downloads", &["Download", "Downloads"]),
-    ("Documents", &["Documents"]),
+    (mark!("Camera"), &["DCIM/Camera", "DCIM"]),
+    (mark!("Screenshots"), &["Pictures/Screenshots", "DCIM/Screenshots", "Screenshots"]),
+    (mark!("Downloads"), &["Download", "Downloads"]),
+    (mark!("Documents"), &["Documents"]),
 ];
 
 fn runtime_dir() -> PathBuf {
@@ -170,9 +171,9 @@ fn fusermount_unmount(dir: &Path) -> Result<(), String> {
         Ok(out) => {
             let msg = String::from_utf8_lossy(&out.stderr);
             let msg = msg.trim();
-            Err(if msg.is_empty() { format!("fusermount3 {flag} exited with {}", out.status) } else { msg.to_owned() })
+            Err(if msg.is_empty() { tr!("{command} exited with {status}", command = format!("fusermount3 {flag}"), status = out.status) } else { msg.to_owned() })
         }
-        Err(e) => Err(format!("could not run fusermount3: {e}")),
+        Err(e) => Err(tr!("could not run fusermount3: {e}", e)),
     };
     run("-u").or_else(|first| run("-uz").map_err(|_| first))
 }
@@ -188,8 +189,8 @@ fn cleanup_mount(dir: &Path) {
 /// Spawns `smartconnect-files mount --mountpoint DIR`, output to the log file.
 fn spawn_mount(dir: &Path) -> Result<Child, String> {
     let bin = binary(BIN);
-    let log = File::create(log_path()).map_err(|e| format!("could not open the mount log: {e}"))?;
-    let log2 = log.try_clone().map_err(|e| format!("could not open the mount log: {e}"))?;
+    let log = File::create(log_path()).map_err(|e| tr!("could not open the mount log: {e}", e))?;
+    let log2 = log.try_clone().map_err(|e| tr!("could not open the mount log: {e}", e))?;
     Command::new(&bin)
         .arg("mount")
         .arg("--mountpoint")
@@ -198,7 +199,7 @@ fn spawn_mount(dir: &Path) -> Result<Child, String> {
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(log2))
         .spawn()
-        .map_err(|e| format!("Could not start {}: {e}", bin.display()))
+        .map_err(|e| tr!("Could not start {bin}: {e}", bin = bin.display(), e))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -266,7 +267,7 @@ impl FilesPage {
     pub fn build(toasts: &adw::ToastOverlay) -> (Rc<Self>, gtk::Widget) {
         // ── Storage card (hero) ───────────────────────────────────────────────
         let icon = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(32).build();
-        let title = gtk::Label::builder().label("Phone storage").xalign(0.0).css_classes(["title-4"]).wrap(true).build();
+        let title = gtk::Label::builder().label(tr!("Phone storage")).xalign(0.0).css_classes(["title-4"]).wrap(true).build();
         let detail = gtk::Label::builder()
             .xalign(0.0)
             .css_classes(["dim-label"])
@@ -277,7 +278,7 @@ impl FilesPage {
         let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).valign(gtk::Align::Center).build();
         text.append(&title);
         text.append(&detail);
-        let readonly = gtk::Label::builder().label("Read-only").css_classes(["caption", "dim-label", "card", "sc-badge"]).valign(gtk::Align::Center).visible(false).build();
+        let readonly = gtk::Label::builder().label(tr!("Read-only")).css_classes(["caption", "dim-label", "card", "sc-badge"]).valign(gtk::Align::Center).visible(false).build();
         let head = gtk::Box::builder().spacing(12).build();
         head.append(&icon);
         head.append(&text);
@@ -285,9 +286,9 @@ impl FilesPage {
 
         let banner = adw::Banner::builder().revealed(false).build();
 
-        let mount = gtk::Button::builder().css_classes(["suggested-action"]).label("Mount").build();
-        let unmount = gtk::Button::builder().label("Unmount").visible(false).build();
-        let open = gtk::Button::builder().css_classes(["suggested-action"]).label("Open in Files").visible(false).build();
+        let mount = gtk::Button::builder().css_classes(["suggested-action"]).label(tr!("Mount")).build();
+        let unmount = gtk::Button::builder().label(tr!("Unmount")).visible(false).build();
+        let open = gtk::Button::builder().css_classes(["suggested-action"]).label(tr!("Open in Files")).visible(false).build();
         let actions = gtk::Box::builder().spacing(8).halign(gtk::Align::Start).build();
         actions.append(&mount);
         actions.append(&unmount);
@@ -310,6 +311,7 @@ impl FilesPage {
         let mut quick = Vec::new();
         let page_ref: Rc<RefCell<Option<std::rc::Weak<Self>>>> = Rc::new(RefCell::new(None));
         for (index, (label, candidates)) in QUICK.into_iter().enumerate() {
+            let label = gettext(label);
             let inner = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
             inner.append(&gtk::Label::builder().label(label).css_classes(["heading"]).xalign(0.0).build());
             let name = gtk::Label::builder().label(candidates[0]).css_classes(["caption", "dim-label"]).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
@@ -324,17 +326,17 @@ impl FilesPage {
             quick_flow.append(&button);
             quick.push(button);
         }
-        let quick_group = adw::PreferencesGroup::builder().title("Quick folders").visible(false).build();
+        let quick_group = adw::PreferencesGroup::builder().title(tr!("Quick folders")).visible(false).build();
         quick_group.add(&quick_flow);
 
         // ── Storage settings ──────────────────────────────────────────────────
-        let location = adw::ActionRow::builder().title("Mount location").use_markup(false).build();
-        let change = gtk::Button::builder().label("Change…").valign(gtk::Align::Center).build();
+        let location = adw::ActionRow::builder().title(tr!("Mount location")).use_markup(false).build();
+        let change = gtk::Button::builder().label(tr!("Change…")).valign(gtk::Align::Center).build();
         location.add_suffix(&change);
-        let auto_mount = adw::SwitchRow::builder().title("Mount automatically when connected").build();
+        let auto_mount = adw::SwitchRow::builder().title(tr!("Mount automatically when connected")).build();
         let group = adw::PreferencesGroup::builder()
-            .title("Storage")
-            .description("Changes in the mounted folder (copy, rename, delete, new folders) are made on the phone.")
+            .title(tr!("Storage"))
+            .description(tr!("Changes in the mounted folder (copy, rename, delete, new folders) are made on the phone."))
             .build();
         group.add(&location);
         group.add(&auto_mount);
@@ -476,7 +478,7 @@ impl FilesPage {
     fn location_text(&self, p: &prefs::FilesPrefs) -> String {
         let path = p.mount_path();
         if p.mount_dir.trim().is_empty() {
-            format!("{} (default)", path.display())
+            tr!("{path} (default)", path = path.display())
         } else {
             path.display().to_string()
         }
@@ -499,7 +501,7 @@ impl FilesPage {
 
     /// Opens a folder chooser to pick where the phone's storage is mounted.
     fn choose_folder(self: &Rc<Self>, button: &gtk::Button) {
-        let dialog = gtk::FileDialog::builder().title("Choose the mount folder").accept_label("Use folder").build();
+        let dialog = gtk::FileDialog::builder().title(tr!("Choose the mount folder")).accept_label(tr!("Use folder")).build();
         dialog.set_initial_folder(Some(&gio::File::for_path(prefs::load().files.mount_path())));
         let parent = button.root().and_downcast::<gtk::Window>();
         let weak = Rc::downgrade(self);
@@ -511,7 +513,7 @@ impl FilesPage {
                         p.save_dir(&path.display().to_string());
                     }
                 }
-                Err(e) if !e.matches(gtk::DialogError::Dismissed) => p.toast(&format!("Could not choose a folder: {e}")),
+                Err(e) if !e.matches(gtk::DialogError::Dismissed) => p.toast(&tr!("Could not choose a folder: {e}", e)),
                 Err(_) => {}
             }
         });
@@ -552,13 +554,13 @@ impl FilesPage {
             let _ = fusermount_unmount(&dir);
         }
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            self.fail(&format!("Could not create {}: {e}", dir.display()));
+            self.fail(&tr!("Could not create {dir}: {e}", dir = dir.display(), e));
             return;
         }
         if is_mountpoint(&dir) {
-            self.fail(&format!(
-                "{} is already mounted by another program (the Noctalia panel?). Unmount it there, or with fusermount3 -u.",
-                dir.display()
+            self.fail(&tr!(
+                "{dir} is already mounted by another program (the Noctalia panel?). Unmount it there, or with fusermount3 -u.",
+                dir = dir.display()
             ));
             return;
         }
@@ -648,7 +650,7 @@ impl FilesPage {
                 let Some(target) = p.st.borrow_mut().open_after.take() else { return };
                 match health {
                     Health::Live => p.open_target(target, None),
-                    _ => p.toast("The phone's storage mounted, but it isn't readable yet. Try Open again in a moment."),
+                    _ => p.toast(tr!("The phone's storage mounted, but it isn't readable yet. Try Open again in a moment.")),
                 }
             })),
         );
@@ -692,9 +694,9 @@ impl FilesPage {
         };
         if lost {
             let message = if health == Health::Stale {
-                "The phone's storage mount stopped working (its helper ended), so it was cleared."
+                tr!("The phone's storage mount stopped working (its helper ended), so it was cleared.")
             } else {
-                "The phone's storage is no longer mounted."
+                tr!("The phone's storage is no longer mounted.")
             };
             self.lost_mount(message);
         } else {
@@ -736,10 +738,10 @@ impl FilesPage {
         cleanup_mount(&dir);
         let detail = last_log_line();
         let message = match (was_mounting, detail) {
-            (true, Some(line)) => format!("Could not mount the phone's storage: {line}"),
-            (true, None) => "Could not mount the phone's storage. Is the phone connected?".to_owned(),
-            (false, Some(line)) => format!("The phone's storage was unmounted: {line}"),
-            (false, None) => "The phone's storage was unmounted.".to_owned(),
+            (true, Some(line)) => tr!("Could not mount the phone's storage: {line}", line = tr_msg(&line)),
+            (true, None) => tr!("Could not mount the phone's storage. Is the phone connected?").to_owned(),
+            (false, Some(line)) => tr!("The phone's storage was unmounted: {line}", line = tr_msg(&line)),
+            (false, None) => tr!("The phone's storage was unmounted.").to_owned(),
         };
         self.fail(&message);
         if !was_mounting {
@@ -763,7 +765,7 @@ impl FilesPage {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let d = dir.clone();
-            let result = gio::spawn_blocking(move || fusermount_unmount(&d)).await.unwrap_or_else(|_| Err("unmount thread failed".into()));
+            let result = gio::spawn_blocking(move || fusermount_unmount(&d)).await.unwrap_or_else(|_| Err(tr!("unmount thread failed").into()));
             let Some(p) = weak.upgrade() else { return };
             p.reap_child();
             {
@@ -773,8 +775,8 @@ impl FilesPage {
                 st.started = None;
             }
             match result {
-                Ok(()) => p.toast("Phone storage unmounted"),
-                Err(e) => p.toast(&format!("Unmount failed: {e}")),
+                Ok(()) => p.toast(tr!("Phone storage unmounted")),
+                Err(e) => p.toast(&tr!("Unmount failed: {e}", e)),
             }
             p.banner.set_revealed(false);
             p.refresh();
@@ -805,7 +807,7 @@ impl FilesPage {
     fn open_checked(self: &Rc<Self>, target: Option<usize>, button: &gtk::Button) {
         if self.st.borrow().phase == Phase::Mounting {
             self.st.borrow_mut().open_after = Some(target);
-            self.toast("Still mounting; it opens when ready");
+            self.toast(tr!("Still mounting; it opens when ready"));
             return;
         }
         let parent = button.root().and_downcast::<gtk::Window>().map(|w| w.downgrade());
@@ -815,8 +817,8 @@ impl FilesPage {
                 let parent = parent.and_then(|w| w.upgrade());
                 match health {
                     Health::Live => p.open_target(target, parent.as_ref()),
-                    Health::Offline => p.toast("The phone is offline right now. Its storage reconnects by itself when the phone is back."),
-                    Health::Unresponsive => p.toast("The phone's storage isn't responding. Try again in a moment."),
+                    Health::Offline => p.toast(tr!("The phone is offline right now. Its storage reconnects by itself when the phone is back.")),
+                    Health::Unresponsive => p.toast(tr!("The phone's storage isn't responding. Try again in a moment.")),
                     Health::Stale | Health::NotMounted => p.remount_then_open(target),
                 }
             })),
@@ -826,14 +828,14 @@ impl FilesPage {
     /// The mount was lost (and already cleared by `apply_health`): mount again, open when up.
     fn remount_then_open(self: &Rc<Self>, target: Option<usize>) {
         if !self.st.borrow().connected {
-            self.toast("Connect the phone to open its storage");
+            self.toast(tr!("Connect the phone to open its storage"));
             return;
         }
         self.st.borrow_mut().auto_suppressed = false;
         self.start_mount(); // may already be under way (auto-mount)
         if self.st.borrow().phase == Phase::Mounting {
             self.st.borrow_mut().open_after = Some(target);
-            self.toast("Remounting the phone's storage…");
+            self.toast(tr!("Remounting the phone's storage…"));
         }
     }
 
@@ -847,7 +849,7 @@ impl FilesPage {
             None => dir,
             Some(Some(sub)) => dir.join(sub),
             Some(None) => {
-                self.toast("That folder is not on the phone");
+                self.toast(tr!("That folder is not on the phone"));
                 return;
             }
         };
@@ -857,7 +859,7 @@ impl FilesPage {
             if let Err(e) = res {
                 if !e.matches(gtk::DialogError::Dismissed) {
                     if let Some(toasts) = weak.upgrade() {
-                        toasts.add_toast(adw::Toast::new(&format!("Could not open the folder: {e}")));
+                        toasts.add_toast(adw::Toast::new(&tr!("Could not open the folder: {e}", e)));
                     }
                 }
             }
@@ -924,31 +926,31 @@ impl FilesPage {
         let mounting = *p == Phase::Mounting;
 
         self.title.set_label(match p {
-            Phase::Unmounted => "Phone storage",
-            Phase::Mounting => "Mounting…",
-            Phase::Mounted => "Phone storage mounted",
+            Phase::Unmounted => tr!("Phone storage"),
+            Phase::Mounting => tr!("Mounting…"),
+            Phase::Mounted => tr!("Phone storage mounted"),
         });
         self.detail.set_label(&match p {
-            Phase::Unmounted if !st.connected => "Connect your phone to mount its storage.".to_owned(),
-            Phase::Unmounted => "Mount the phone's storage to browse its files from this PC.".to_owned(),
-            Phase::Mounting => "Handshaking with the phone…".to_owned(),
+            Phase::Unmounted if !st.connected => tr!("Connect your phone to mount its storage.").to_owned(),
+            Phase::Unmounted => tr!("Mount the phone's storage to browse its files from this PC.").to_owned(),
+            Phase::Mounting => tr!("Handshaking with the phone…").to_owned(),
             Phase::Mounted => match st.health {
-                Health::Offline => format!("{} · the phone is offline; it reconnects when the phone is back", st.dir.display()),
-                Health::Unresponsive => format!("{} · not responding right now", st.dir.display()),
+                Health::Offline => tr!("{dir} · the phone is offline; it reconnects when the phone is back", dir = st.dir.display()),
+                Health::Unresponsive => tr!("{dir} · not responding right now", dir = st.dir.display()),
                 _ => st.dir.display().to_string(),
             },
         });
         self.readonly.set_visible(false); // the mount is writable now
 
         self.mount.set_visible(!mounted);
-        self.mount.set_label(if mounting { "Mounting…" } else { "Mount" });
+        self.mount.set_label(if mounting { tr!("Mounting…") } else { tr!("Mount") });
         // Mount only when the phone is connected and nothing is in flight.
         self.mount.set_sensitive(st.connected && *p == Phase::Unmounted && !st.busy);
 
         self.open.set_visible(mounted);
         self.open.set_sensitive(!st.busy);
         self.unmount.set_visible(mounted);
-        self.unmount.set_label(if st.busy { "Unmounting…" } else { "Unmount" });
+        self.unmount.set_label(if st.busy { tr!("Unmounting…") } else { tr!("Unmount") });
         self.unmount.set_sensitive(!st.busy);
 
         // Quick folders: shown only while mounted, each hidden (cell and all) when its target is absent.

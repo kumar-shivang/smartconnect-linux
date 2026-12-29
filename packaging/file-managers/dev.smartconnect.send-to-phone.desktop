@@ -7,5 +7,6 @@ X-KDE-Priority=TopLevel
 
 [Desktop Action sendToPhone]
 Name=Send to phone
+Name[pt_BR]=Enviar para o celular
 Icon=dev.smartconnect.Linux
 Exec=smartconnectd send --notify %F

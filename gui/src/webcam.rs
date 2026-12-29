@@ -59,13 +59,13 @@ fn has_loopback_device() -> bool {
 /// Runs `smartconnect-webcam --setup` (blocking: it waits for the permission dialog). `Err` carries
 /// what the helper said, for the failure dialog.
 pub fn run_setup() -> Result<(), String> {
-    let out = Command::new(helper()).arg("--setup").output().map_err(|e| format!("Could not run smartconnect-webcam: {e}"))?;
+    let out = Command::new(helper()).arg("--setup").output().map_err(|e| tr!("Could not run {bin}: {e}", bin = "smartconnect-webcam", e))?;
     if out.status.success() {
         return Ok(());
     }
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let text = text.trim();
-    Err(if text.is_empty() { "Setup was cancelled or did not finish.".to_owned() } else { text.to_owned() })
+    Err(if text.is_empty() { tr!("Setup was cancelled or did not finish.").to_owned() } else { text.to_owned() })
 }
 
 #[cfg(test)]

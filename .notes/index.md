@@ -70,3 +70,5 @@ published. The public protocol reference is [`docs/protocol/`](../docs/protocol/
 - [share-hub.md](share-hub.md) — Share Hub both ways: service 168 cmd 2001/102001/2005, daemon `share_hub.rs` (hub.json, copies served read-only as /ShareHub), GTK tab, `smartconnect-files get` bounded by GETATTR size; one folder share at a time
 - [phone-mount-writes.md](phone-mount-writes.md) — writable phone mount: CREATE GUARDED / WRITE FILE_SYNC / SETATTR size / MKDIR / REMOVE / RMDIR / RENAME in fuse.rs, inode forget/rename, `put`; no data channel needed
 - [handoff-dnd-clipboard-files.md](handoff-dnd-clipboard-files.md) — PC-driven hand-off from the phone's Recents (svc 17 cmd 10 → Apps page), XDND proxy for drops on mirror windows, clipboard file lists (phone pulls images only)
+- [i18n.md](i18n.md) — translations: `i18n/` crate with embedded `.po` catalogues (pt_BR), `tr!`/`tr_msg`, why the control socket and logs stay English, the catalogue test, the generated Noctalia JSON
+- [rpm-package.md](rpm-package.md) — `build-rpm.sh` + `packaging/rpm/`: sources from the working tree, native or container build, why no LTO/distro Rust flags/debug package, weak dependencies

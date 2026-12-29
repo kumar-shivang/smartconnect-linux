@@ -14,6 +14,7 @@ and the Noctalia (Quickshell) panel plugin. `install.sh` copies this file to
 | `dev.smartconnect.Display.desktop` | Hidden entry that lets KDE Plasma's KWin trust `smartconnect-display` |
 | `dev.smartconnect.Linux.desktop`, `dev.smartconnect.Linux.svg` | GTK app launcher and icon (named after the app ID) |
 | `arch/PKGBUILD` | Arch Linux package built from the checkout |
+| `rpm/smartconnect-linux.spec` | RPM package, built by `build-rpm.sh` in the repository root |
 
 ## Prerequisites
 
@@ -48,6 +49,9 @@ settings are kept. Remove everything with `./packaging/uninstall.sh` (same `--pr
 
 Arch Linux: `cd packaging/arch && makepkg -si` builds a package from this checkout instead (binaries
 in `/usr/bin`, the plugin in `/usr/share/smartconnect-linux/` for each user to copy).
+
+Fedora: `./build-rpm.sh` in the repository root builds an RPM of this checkout into `dist/`, in a
+container when the build dependencies aren't installed. The files go to the same places.
 
 ## How the programs find each other
 

@@ -49,6 +49,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use gst::glib;
 use gst::prelude::*;
 use serde_json::{Value, json};
+use smartconnect_i18n::tr;
 
 use keys::*;
 
@@ -1347,7 +1348,7 @@ impl Host {
         if let Some(t) = views::title(pkg) {
             return t.into();
         }
-        format!("{} — Phone", self.names.get(pkg).cloned().unwrap_or_else(|| pkg.to_owned()))
+        self.names.get(pkg).cloned().unwrap_or_else(|| pkg.to_owned()) + tr!(" — Phone")
     }
 
     fn owns_pkg(&self, pkg: &str) -> bool {
@@ -1620,7 +1621,7 @@ impl Host {
                         if !pkg.is_empty() {
                             self.names.insert(pkg.clone(), name.to_owned());
                         }
-                        s.set_title(&format!("{name} — Phone"));
+                        s.set_title(&format!("{name}{}", tr!(" — Phone")));
                     }
                 }
             }
@@ -2031,6 +2032,7 @@ fn list_apps(json: bool) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    smartconnect_i18n::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().map(String::as_str).unwrap_or("");
     match mode {

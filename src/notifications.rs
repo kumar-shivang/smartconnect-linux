@@ -27,6 +27,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use futures_util::StreamExt;
 use serde_json::{Value, json};
+use smartconnect_i18n::{tr, tr_msg};
 use tokio::sync::broadcast;
 use tracing::{debug, info, warn};
 use zbus::zvariant;
@@ -227,9 +228,9 @@ impl Notifier {
             .is_some_and(|a| a.iter().any(|a| a.get("remote_input").and_then(Value::as_bool) == Some(true)));
         let mut actions: Vec<String> = if replyable {
             // Noctalia renders the default action as a button too, so it doubles as "Reply".
-            vec!["default".into(), "Reply".into()]
+            vec!["default".into(), tr!("Reply").into()]
         } else {
-            vec!["default".into(), "Open on phone".into()]
+            vec!["default".into(), tr!("Open on phone").into()]
         };
         for a in n.get("actions").and_then(Value::as_array).into_iter().flatten() {
             let (Some(id), Some(name)) = (a.get("action_id").and_then(Value::as_i64), a.get("action_name").and_then(Value::as_str))
@@ -299,6 +300,15 @@ impl Notifier {
         }
         let socket = crate::control::socket_path();
         let key = key.to_owned();
+        let labels = json!({
+            "window": tr!("Reply · {app}", app),
+            "placeholder": tr!("Reply…"),
+            "send": tr!("Send"),
+            "sending": tr!("Sending…"),
+            "failed": tr!("Failed to send"),
+            "messages": { "phone not connected": tr_msg("phone not connected"), "empty reply": tr_msg("empty reply") },
+        })
+        .to_string();
         tokio::spawn(async move {
             let status = tokio::process::Command::new("qs")
                 .arg("-p")
@@ -308,6 +318,8 @@ impl Notifier {
                 .env("SC_BODY", body)
                 .env("SC_APP", app)
                 .env("SC_SOCKET", socket)
+                // The window's texts, translated here: a lone .qml file has no catalogue.
+                .env("SC_L10N", labels)
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .status()

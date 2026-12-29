@@ -9,7 +9,7 @@ description = "smartconnectd: unofficial Linux peer for the Motorola Smart Conne
 # `cargo build --release --workspace` builds them all into one target directory, next to each other,
 # which is where the daemon and the GTK app look for them first (see src/helpers.rs).
 [workspace]
-members = ["mirror", "crosscontrol", "display", "webcam", "gui", "files", "fex", "rtc"]
+members = ["mirror", "crosscontrol", "display", "webcam", "gui", "files", "fex", "rtc", "i18n"]
 resolver = "3"
 
 [dependencies]
@@ -27,6 +27,8 @@ qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
 rand = "0.8"
 # The fex client (app icons from the service 17 offer); also a member crate with its own CLI.
 smartconnect-fex = { path = "fex" }
+# Translated desktop notifications.
+smartconnect-i18n = { path = "i18n" }
 rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pem"] }
 rsa = { version = "0.9.10", features = ["pem"] }
 serde = { version = "1.0.229", features = ["derive"] }

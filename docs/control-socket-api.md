@@ -59,6 +59,8 @@ smartconnectd subscribe     # prints lines until Ctrl+C
   `sms_state` with a snapshot, `notif_mute` with `{"muted":[…],"ok":true}`.
 - **Every error** has the form `{"message":"<reason>","ok":false}`. The connection stays open after
   an error. All reasons are listed in [Error messages](#error-messages).
+- `message` is always **English**, whatever the system language, so scripts can match it. The front-ends
+  translate it when they show it ([Translations](development.md#translations)).
 - JSON object keys in replies mostly come out in alphabetical order. The status object, SMS messages
   and the `watch` acknowledgement keep a fixed field order instead. Never rely on key order.
 - `"ok":true` on a command that talks to the phone means the message was **queued for the current
